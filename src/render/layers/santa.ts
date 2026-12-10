@@ -2,6 +2,10 @@ import { BaseLayer, Vector2 } from "./base";
 import { clamp, mulberry32, noise1d, toRgba } from "./utils";
 import { mouseWind } from "./wind";
 import { snowContext } from "./snowState";
+import type { SnowBody } from "../../game/snow-wake";
+import { takeoffLift } from "../../game/flight";
+import { deerGait, drawDeerArt, drawSleighArt, santaThrowArm, santaHandPoint, THROW_RELEASE_DELAY,
+  type SantaArm, type TeamPalette } from "./team-art";
 
 export type SantaOptions = {
   parallax?: number;
@@ -113,19 +117,6 @@ type SleighPose = {
   direction: 1 | -1;
 };
 
-type SleighPalette = {
-  sleigh: string;
-  sleighTrim: string;
-  runner: string;
-  santa: string;
-  beard: string;
-  bag: string;
-  reindeer: string;
-  antler: string;
-  harness: string;
-  nose: string;
-};
-
 type ChainSegment = {
   x: number;
   y: number;
@@ -165,12 +156,12 @@ const DEFAULTS: Required<SantaOptions> = {
 };
 
 const REINDEER_LAYOUT = [
-  { x: 186, y: 0, phase: 0.2, speed: 1.08, lead: true },
-  { x: 160, y: 0, phase: 2.1, speed: 0.96 },
-  { x: 134, y: 0, phase: 1.3, speed: 1.04 },
-  { x: 108, y: 0, phase: 3.4, speed: 0.9 },
-  { x: 82, y: 0, phase: 0.8, speed: 1.02 },
-  { x: 56, y: 0, phase: 2.7, speed: 0.94 },
+  { x: 186, phase: .02, far: false, lead: true },
+  { x: 170, phase: .16, far: true, lead: false },
+  { x: 121, phase: .23, far: false, lead: false },
+  { x: 105, phase: .37, far: true, lead: false },
+  { x: 56, phase: .44, far: false, lead: false },
+  { x: 40, phase: .58, far: true, lead: false },
 ];
 
 const REINDEER_CHAIN = [...REINDEER_LAYOUT].sort((a, b) => b.x - a.x);
@@ -178,6 +169,18 @@ const HITCH_X = 20;
 const SLEIGH_X = 0;
 
 const GROUP_SPAN = 230;
+// Lowest point of the runner's quadratic contact curve; resting hoof soles are at local y=17.
+export const PLAYER_RUNNER_CLEARANCE = 20 / 3;
+const PLAYER_HOOF_Y = 17;
+
+/** Exact damped-spring step for a held target; stable even after a long frame. */
+function settle(value: number, speed: number, target: number, dt: number, omega = 12, dampingRatio = .8): [number, number] {
+  const damping = omega * dampingRatio, frequency = Math.sqrt(omega * omega - damping * damping);
+  const offset = value - target, b = (speed + damping * offset) / frequency;
+  const decay = Math.exp(-damping * dt), cos = Math.cos(frequency * dt), sin = Math.sin(frequency * dt);
+  const next = decay * (offset * cos + b * sin);
+  return [target + next, decay * (-offset * frequency * sin + b * frequency * cos) - damping * next];
+}
 
 function blendSanta(options?: SantaOptions): Required<SantaOptions> {
   const opts = options ?? {};
@@ -221,6 +224,8 @@ export class SantaSleighLayer extends BaseLayer {
   private readonly moon: Required<MoonOptions>;
   private readonly rng: () => number;
   private time = 0;
+  private animationTime = 0;
+  private groundDistance = 0;
   private flight: FlightState | null = null;
   private pauseTimer = 0;
   private baseScale = 1;
@@ -234,6 +239,18 @@ export class SantaSleighLayer extends BaseLayer {
   private presents: Present[] = [];
   private dropTimer = 0;
   private pose: SleighPose | null = null;
+  private playerGroundBlend = 0;
+  private playerDeerLift: number[] = [];
+  private playerTrail: { x: number; y: number; time: number }[] = [];
+  private playerMode = false;
+  private pitchSpeed = 0;
+  private hatFlutter = 0;
+  private hatSpeed = 0;
+  private hatSample: { x: number; y: number; angle: number; vx: number; vy: number } | null = null;
+  private presentationReset = true;
+  private throwStart = -Infinity;
+  private throwFrom: SantaArm = santaThrowArm(Infinity);
+  private throwGold = false;
   private readonly targetProvider?: ChimneyTargetProvider;
 
   constructor(
@@ -258,6 +275,7 @@ export class SantaSleighLayer extends BaseLayer {
 
   update(dt: number): void {
     this.time += dt;
+    this.animationTime = this.time;
     this.updateSparkles(dt);
     this.updatePresents(dt);
     if (!this.flight) {
@@ -277,7 +295,7 @@ export class SantaSleighLayer extends BaseLayer {
     this.drawPresents(ctx);
     if (this.pose) {
       this.drawSleigh(ctx, false);
-      if (this.overlapsMoon()) {
+      if (!this.playerMode && this.overlapsMoon()) {
         const cx = this.width * this.moon.center.x;
         const cy = this.height * this.moon.center.y;
         ctx.save();
@@ -317,8 +335,134 @@ export class SantaSleighLayer extends BaseLayer {
     return wakes;
   }
 
+  /** Real elapsed time drives path lag and settling; source-song time drives the shared gait.
+   * Ground distance is snow travel in near-animal local units, for planted launch hooves. */
+  public setPlayerPose(x: number, y: number, scale: number, velocity: Vector2, time: number, groundBlend = 0,
+    animationTime = time, groundDistance = 0, launch?: { groundY: number; targetY: number; time: number }): void {
+    const previousTime = this.time;
+    if (time < previousTime || animationTime < this.animationTime || groundBlend === 1) this.resetPlayerThrow();
+    const reset = this.presentationReset || !this.playerMode || time < previousTime || this.pose?.scale !== scale;
+    if (reset) { this.playerTrail = []; this.pitchSpeed = 0; }
+    this.time = time;
+    this.animationTime = animationTime;
+    this.groundDistance = groundDistance;
+    this.playerMode = true;
+    this.presentationReset = false;
+    this.playerGroundBlend = launch ? 1 - takeoffLift(launch.time, .75) : groundBlend;
+    this.playerDeerLift = REINDEER_CHAIN.map((_, i) => launch ? takeoffLift(launch.time, Math.floor(i / 2) * .25) : 1 - groundBlend);
+    const angle = clamp(-0.14, 0.14, velocity.y * 0.0005);
+    this.sleighVelocity = velocity;
+    const last = this.playerTrail.at(-1);
+    if (groundBlend === 1 || (last && time < last.time)) this.playerTrail = [];
+    if (groundBlend < 1 && (!last || time > last.time || this.playerTrail.length === 0)) {
+      this.playerTrail.push({ x, y, time });
+      while (this.playerTrail.length > 2 && this.playerTrail[1].time < time - 0.4) this.playerTrail.shift();
+    }
+    const points = [...REINDEER_CHAIN.map((r) => ({ x: r.x, y: -(PLAYER_HOOF_Y - PLAYER_RUNNER_CLEARANCE) * groundBlend })),
+      { x: HITCH_X, y: Math.sin(angle) * HITCH_X * groundBlend }, { x: SLEIGH_X, y: 0 }];
+    this.chain = [];
+    for (const [i, p] of points.entries()) {
+      // The lead stays authoritative. Each following animal, then the sleigh,
+      // follows an older point on its path instead of sharing one rigid pose.
+      const delay = i < 6 ? Math.floor(i / 2) * .08 : i === 6 ? .208 : .26;
+      const guide = groundBlend === 1 ? { x, y } : this.playerGuideAt(time - delay);
+      let px = guide.x + p.x * scale;
+      let py = guide.y + p.y * scale;
+      if (launch) {
+        const lift = i < 6 ? this.playerDeerLift[i] : takeoffLift(launch.time, i === 6 ? .65 : .75);
+        const clearance = i < 6 ? PLAYER_HOOF_Y : PLAYER_RUNNER_CLEARANCE;
+        py = (launch.groundY - clearance * scale) * (1 - lift) + launch.targetY * lift;
+      }
+      if (i < 6 && i % 2 === 1) {
+        // A pair shares one path sample: depth is a staging offset, never a loose link.
+        px = this.chain[i - 1].x - 16 * scale;
+        const lift = this.playerDeerLift[i];
+        py = this.chain[i - 1].y + (-8 * lift + PLAYER_HOOF_Y * .1 * (1 - lift)) * scale;
+      }
+      else if (i > 0 && groundBlend === 0 && !launch) {
+        const previousIndex = i <= 6 ? i - 2 : i - 1;
+        const previous = this.chain[previousIndex];
+        const rest = (points[previousIndex].x - p.x) * scale;
+        // Keep harnesses bounded and facing forward, even on a sudden reversal.
+        let dx = clamp(rest * 0.65, rest * 1.12, previous.x - px);
+        let dy = clamp(-rest * 0.75, rest * 0.75, py - previous.y);
+        const stretch = Math.max(1, Math.hypot(dx, dy) / (rest * 1.12));
+        dx /= stretch; dy /= stretch;
+        px = previous.x - dx; py = previous.y + dy;
+      }
+      this.chain.push({ x: px, y: py, px, py });
+    }
+    const sleigh = this.chain[this.chain.length - 1];
+    const hitch = this.chain[this.chain.length - 2];
+    const sleighLift = 1 - this.playerGroundBlend;
+    const targetAngle = clamp(-0.28, 0.28, Math.atan2(hitch.y - sleigh.y, hitch.x - sleigh.x)) * sleighLift;
+    let pitch = this.pose?.angle ?? targetAngle;
+    if (reset || this.playerGroundBlend === 1) { pitch = targetAngle; this.pitchSpeed = 0; }
+    else if (time > previousTime) [pitch, this.pitchSpeed] = settle(pitch, this.pitchSpeed, targetAngle, time - previousTime);
+    this.pose = { x: sleigh.x, y: sleigh.y, angle: clamp(-.32, .32, pitch), scale, direction: 1 };
+    this.updateHat(time - previousTime, reset);
+  }
+
+  private playerGuideAt(time: number): Vector2 {
+    const trail = this.playerTrail;
+    if (!trail.length) return { x: 0, y: 0 };
+    for (let i = 1; i < trail.length; i++) {
+      const a = trail[i - 1], b = trail[i];
+      if (b.time >= time) {
+        const t = clamp(0, 1, (time - a.time) / (b.time - a.time));
+        return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      }
+    }
+    return trail[trail.length - 1];
+  }
+
+  public getPlayerDropOrigin(): Vector2 {
+    if (!this.pose) return { x: 0, y: 0 };
+    const { x, y, scale, angle, direction } = this.pose;
+    const hand = santaHandPoint(this.getSantaMotion().lean, santaThrowArm(THROW_RELEASE_DELAY).hand);
+    return { x: x + (Math.cos(angle) * hand.x * direction - Math.sin(angle) * hand.y) * scale,
+      y: y + (Math.sin(angle) * hand.x * direction + Math.cos(angle) * hand.y) * scale };
+  }
+
+  /** Return the source-song release time; rapid contacts share the pending gesture. */
+  public beginPlayerThrow(gold = false): number {
+    if (this.animationTime >= this.throwStart + THROW_RELEASE_DELAY) {
+      this.throwFrom = santaThrowArm(this.animationTime - this.throwStart, this.throwFrom);
+      this.throwStart = this.animationTime;
+      this.throwGold = gold;
+    } else this.throwGold ||= gold;
+    return this.throwStart + THROW_RELEASE_DELAY;
+  }
+
+  public resetPlayerThrow(): void {
+    this.throwStart = -Infinity; this.throwFrom = santaThrowArm(Infinity); this.throwGold = false;
+  }
+
+  public resetPlayerPath(): void {
+    this.playerTrail = []; this.pitchSpeed = 0; this.presentationReset = true;
+    this.hatSample = null; this.hatFlutter = 0; this.hatSpeed = 0;
+  }
+
+  /** The distant travel shot uses the same articulated team, with a dark palette. */
+  public drawPlayerSilhouette(ctx: CanvasRenderingContext2D): void { this.drawSleigh(ctx, true); }
+
+  /** Follow the rendered team, including the sleigh's delayed climb and pitch. */
+  public getPlayerSnowBodies(): SnowBody[] {
+    if (!this.pose || !this.chain) return [];
+    const { scale, angle, x, y } = this.pose;
+    return [
+      ...REINDEER_CHAIN.map((_, i) => {
+        const deer = this.getDeerPose(i);
+        return { x: deer.x + Math.sin(deer.angle) * deer.scale * 2,
+          y: deer.y - Math.cos(deer.angle) * deer.scale * 2, radius: 18 * deer.scale };
+      }),
+      { x: x + Math.sin(angle) * 14 * scale, y: y - Math.cos(angle) * 14 * scale, radius: 35 * scale },
+    ];
+  }
+
   protected handleResize(): void {
     this.updateScale();
+    this.presentationReset = true;
   }
 
   private updateScale(): void {
@@ -358,6 +502,7 @@ export class SantaSleighLayer extends BaseLayer {
     this.chainScale = 1;
     this.lastPosePos = null;
     this.sleighVelocity = { x: 0, y: 0 };
+    this.hatSample = null;
     this.dropTimer = this.pickDropInterval();
   }
 
@@ -424,6 +569,7 @@ export class SantaSleighLayer extends BaseLayer {
       this.pose = { x: baseX, y: baseY, angle: 0, scale, direction: this.flight.direction };
       this.updateSleighVelocity(this.pose, baseSpeed, dt);
     }
+    this.updateHat(dt);
     this.spawnSparkles(dt, this.pose);
     this.dropTimer -= dt;
     if (this.dropTimer <= 0) {
@@ -556,7 +702,8 @@ export class SantaSleighLayer extends BaseLayer {
 
   private getChainAngle(dx: number, dy: number, direction: 1 | -1): number {
     const fullAngle = Math.atan2(dy, dx);
-    return direction === -1 ? fullAngle - Math.PI : fullAngle;
+    const angle = direction === -1 ? fullAngle - Math.PI : fullAngle;
+    return Math.atan2(Math.sin(angle), Math.cos(angle));
   }
 
   private getDropOrigin(pose: SleighPose): { x: number; y: number } {
@@ -821,258 +968,118 @@ export class SantaSleighLayer extends BaseLayer {
     return dx * dx + dy * dy < radius * radius;
   }
 
+  /** Shared by the illustration, reins and snow: these are the actual visual poses. */
+  private getDeerPose(index: number): SleighPose {
+    const pose = this.pose!, chain = this.chain!, r = REINDEER_CHAIN[index];
+    const nearIndex = index - index % 2, near = chain[nearIndex];
+    const front = chain[nearIndex === 0 ? 2 : nearIndex - 2];
+    const dx = nearIndex === 0 ? near.x - front.x : front.x - near.x;
+    const dy = nearIndex === 0 ? near.y - front.y : front.y - near.y;
+    const airborne = this.playerMode ? this.playerDeerLift[index] : 1 - this.playerGroundBlend;
+    const gait = deerGait(this.animationTime, r.phase, airborne, this.groundDistance / (r.far ? .9 : 1));
+    const angle = clamp(-.32, .32, this.getChainAngle(dx, dy, pose.direction)) * airborne + gait.pitch;
+    const scale = pose.scale * (r.far ? .9 : 1);
+    let x = near.x - (r.far ? 16 * pose.direction * pose.scale : 0);
+    let y = near.y + (r.far ? -8 * airborne + PLAYER_HOOF_Y * .1 * (1 - airborne) : 0) * pose.scale + gait.bob * scale;
+    if (r.lead && this.playerMode) {
+      // Rotate about the nose, so expressive flight never moves the hit receiver.
+      x = near.x + 14 * scale * (1 - Math.cos(angle));
+      y = near.y - Math.sin(angle) * 14 * scale;
+    }
+    return { x, y, angle, scale, direction: pose.direction };
+  }
+
   private drawSleigh(ctx: CanvasRenderingContext2D, silhouette: boolean): void {
     if (!this.pose || !this.chain) return;
-    const palette = this.getPalette(silhouette);
-    const scale = this.pose.scale;
-    const direction = this.pose.direction;
-    const hitchIndex = this.chain.length - 2;
-    const sleighIndex = this.chain.length - 1;
-    ctx.save();
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    if (!silhouette) {
-      ctx.globalAlpha = 0.82;
-      ctx.shadowColor = "rgba(220, 186, 140, 0.12)";
-      ctx.shadowBlur = 6;
-    } else {
-      ctx.globalAlpha = 0.96;
-    }
-
-    this.drawReins(ctx, palette, this.chain, hitchIndex, scale);
-    const gallop = this.time * 6.2;
-    for (let i = 0; i < REINDEER_CHAIN.length; i++) {
-      const r = REINDEER_CHAIN[i];
-      const seg = this.chain[i];
-      const front = i === 0 ? this.chain[i + 1] : this.chain[i - 1];
-      const dx = i === 0 ? seg.x - front.x : front.x - seg.x;
-      const dy = i === 0 ? seg.y - front.y : front.y - seg.y;
-      const angle = this.getChainAngle(dx, dy, direction);
-      ctx.save();
-      ctx.translate(seg.x, seg.y);
-      ctx.rotate(angle);
-      ctx.scale(direction * scale, scale);
-      const gait = gallop * (r.speed ?? 1) + r.phase;
-      this.drawReindeer(ctx, gait, palette, r.lead ?? false);
+    const palette = this.getPalette(silhouette), pose = this.pose;
+    ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    const drawDeer = (index: number) => {
+      const r = REINDEER_CHAIN[index], deer = this.getDeerPose(index);
+      ctx.save(); ctx.translate(deer.x, deer.y); ctx.rotate(deer.angle);
+      ctx.scale(deer.direction * deer.scale, deer.scale);
+      drawDeerArt(ctx, r.far ? this.getPalette(silhouette, true) : palette,
+        deerGait(this.animationTime, r.phase, this.playerMode ? this.playerDeerLift[index] : 1 - this.playerGroundBlend,
+          this.groundDistance / (r.far ? .9 : 1)), r.lead);
       ctx.restore();
-    }
-
-    const sleigh = this.chain[sleighIndex];
-    const hitch = this.chain[hitchIndex];
-    const sx = hitch.x - sleigh.x;
-    const sy = hitch.y - sleigh.y;
-    const sleighAngle = this.getChainAngle(sx, sy, direction);
-    ctx.save();
-    ctx.translate(sleigh.x, sleigh.y);
-    ctx.rotate(sleighAngle);
-    ctx.scale(direction * scale, scale);
-    this.drawSleighBody(ctx, palette);
-    ctx.restore();
-
-    ctx.restore();
-    ctx.globalAlpha = 1;
+    };
+    // Far animals, their traces, then near animals: depth stays readable at small scales.
+    for (const i of [5, 3, 1]) drawDeer(i);
+    this.drawReins(ctx, palette, true);
+    this.drawReins(ctx, palette, false);
+    for (const i of [4, 2, 0]) drawDeer(i);
+    ctx.save(); ctx.translate(pose.x, pose.y); ctx.rotate(pose.angle);
+    ctx.scale(pose.direction * pose.scale, pose.scale);
+    const { lean, flutter } = this.getSantaMotion();
+    drawSleighArt(ctx, palette, lean, flutter, santaThrowArm(this.animationTime - this.throwStart, this.throwFrom), this.throwGold);
+    ctx.restore(); ctx.restore();
   }
 
-  private getPalette(silhouette: boolean): SleighPalette {
-    if (silhouette) {
-      const color = this.options.silhouetteColor;
-      return {
-        sleigh: color,
-        sleighTrim: color,
-        runner: color,
-        santa: color,
-        beard: color,
-        bag: color,
-        reindeer: color,
-        antler: color,
-        harness: color,
-        nose: color,
+  private getSantaMotion(): { lean: number; flutter: number } {
+    const airborne = 1 - this.playerGroundBlend;
+    const lean = clamp(-.16, .16, -(this.pose?.angle ?? 0) * .35 - this.pitchSpeed * .055) * airborne;
+    return { lean, flutter: this.hatFlutter };
+  }
+
+  /** Cloth inertia follows the delayed sleigh, using real time rather than song tempo. */
+  private updateHat(dt: number, reset = false): void {
+    if (!this.pose) return;
+    const { x, y, angle, scale, direction } = this.pose, previous = this.hatSample;
+    if (reset || !previous) {
+      this.hatFlutter = 0; this.hatSpeed = 0;
+      this.hatSample = { x, y, angle, vx: 0, vy: 0 };
+      return;
+    }
+    if (dt <= 0) return;
+    // Normalize by illustration scale, so phone and desktop cloth weigh the same.
+    const vx = (x - previous.x) / (dt * scale), vy = (y - previous.y) / (dt * scale);
+    const ax = clamp(-1800, 1800, (vx - previous.vx) / dt);
+    const ay = clamp(-1800, 1800, (vy - previous.vy) / dt);
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const localY = -sin * vx + cos * vy, localAy = -sin * ax + cos * ay;
+    const localAx = (cos * ax + sin * ay) * direction;
+    const airflow = Math.max(0, this.sleighVelocity.x * direction / scale);
+    const turn = (angle - previous.angle) * direction / dt;
+    const target = clamp(-.55, .55, -airflow * .00028 - localY * .00075
+      - localAx * .00018 - localAy * .00065 - turn * .3);
+    [this.hatFlutter, this.hatSpeed] = settle(this.hatFlutter, this.hatSpeed, target, dt, 10, .48);
+    this.hatFlutter = clamp(-.7, .7, this.hatFlutter);
+    this.hatSample = { x, y, angle, vx, vy };
+  }
+
+  private getPalette(silhouette: boolean, far = false): TeamPalette {
+    const palette: TeamPalette = {
+      sleigh: "#9b3048", sleighTrim: "#d1b16e", runner: "#af925e",
+      santa: "#b34253", beard: "#f0e5ce", bag: "#47665c",
+      reindeer: far ? "#69473b" : "#a66a49", antler: far ? "#9f967e" : "#dbc7a0",
+      harness: "#9e704b", nose: "#e06559", shade: far ? "#3b3033" : "#542c34",
+      light: far ? "#876452" : "#c38c64", cream: far ? "#b8aa8d" : "#ead4a8",
+      hoof: "#242b3b", skin: "#eab99a", rim: far ? "#8c9aa4" : "#bfd0d4",
+    };
+    if (silhouette) for (const key of Object.keys(palette) as (keyof TeamPalette)[]) palette[key] = this.options.silhouetteColor;
+    return palette;
+  }
+
+  private drawReins(ctx: CanvasRenderingContext2D, palette: TeamPalette, far: boolean): void {
+    if (!this.pose) return;
+    const { scale, direction, angle, x, y } = this.pose;
+    // Both traces start on the front rail and pass through the breast-collar rings.
+    let from = {
+      x: x + Math.cos(angle) * 24 * scale * direction + Math.sin(angle) * 11 * scale,
+      y: y + Math.sin(angle) * 24 * scale * direction - Math.cos(angle) * 11 * scale,
+    };
+    ctx.strokeStyle = palette.harness; ctx.lineWidth = (far ? .65 : .85) * scale;
+    for (const index of far ? [5, 3, 1] : [4, 2, 0]) {
+      const deer = this.getDeerPose(index);
+      const to = {
+        x: deer.x + (Math.cos(deer.angle) * 4 * direction - Math.sin(deer.angle) * .5) * deer.scale,
+        y: deer.y + (Math.sin(deer.angle) * 4 * direction + Math.cos(deer.angle) * .5) * deer.scale,
       };
+      const distance = Math.hypot(to.x - from.x, to.y - from.y);
+      const tension = Math.min(1, Math.abs(to.y - from.y) / Math.max(1, distance * .4));
+      const slack = Math.min(4 * scale, distance * .045) * (1 - tension * .95);
+      ctx.beginPath(); ctx.moveTo(from.x, from.y);
+      ctx.quadraticCurveTo((from.x + to.x) / 2, (from.y + to.y) / 2 + slack, to.x, to.y); ctx.stroke();
+      from = to;
     }
-    return {
-      sleigh: "#7e2b2b",
-      sleighTrim: "#c4a46a",
-      runner: "#a7895c",
-      santa: "#781821",
-      beard: "#cfc7b8",
-      bag: "#222936",
-      reindeer: "#3f2a1a",
-      antler: "#8c724a",
-      harness: "#b39a64",
-      nose: "#aa5a47",
-    };
-  }
-
-  private drawReins(
-    ctx: CanvasRenderingContext2D,
-    palette: SleighPalette,
-    chain: ChainSegment[],
-    hitchIndex: number,
-    scale: number
-  ): void {
-    ctx.strokeStyle = palette.harness;
-    ctx.lineWidth = 1.1;
-    const reindeerCount = REINDEER_CHAIN.length;
-    if (reindeerCount === 0) return;
-    const hitch = chain[hitchIndex];
-    const tailIndex = reindeerCount - 1;
-    const drawRein = (from: ChainSegment, to: ChainSegment, insetStart: number, insetEnd: number) => {
-      const dx = to.x - from.x;
-      const dy = to.y - from.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const ux = dx / dist;
-      const uy = dy / dist;
-      ctx.beginPath();
-      ctx.moveTo(from.x + ux * insetStart, from.y + uy * insetStart);
-      ctx.lineTo(to.x - ux * insetEnd, to.y - uy * insetEnd);
-      ctx.stroke();
-    };
-
-    drawRein(hitch, chain[tailIndex], 2 * scale, 6 * scale);
-    for (let i = tailIndex; i > 0; i--) {
-      drawRein(chain[i], chain[i - 1], 6 * scale, 8 * scale);
-    }
-  }
-
-  private drawReindeer(
-    ctx: CanvasRenderingContext2D,
-    phase: number,
-    palette: SleighPalette,
-    lead: boolean
-  ): void {
-    const bob = Math.sin(phase) * 2.6;
-    const leap = Math.max(0, Math.cos(phase)) * 6.2;
-    const tilt = Math.sin(phase + Math.PI / 2) * 0.14;
-    ctx.save();
-    ctx.translate(0, bob - leap);
-    ctx.rotate(tilt);
-    const stretch = 1 + Math.sin(phase) * 0.12;
-    const squash = 1 - Math.sin(phase) * 0.08;
-    ctx.scale(stretch, squash);
-
-    ctx.fillStyle = palette.reindeer;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 9.5, 4.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.ellipse(11.5, -2.2, 3.2, 2.6, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (!lead) {
-      ctx.fillStyle = palette.reindeer;
-    } else {
-      ctx.fillStyle = palette.nose;
-      ctx.beginPath();
-      ctx.arc(14, -1.5, 1.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = palette.reindeer;
-    }
-
-    ctx.strokeStyle = palette.harness;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-2, 0);
-    ctx.lineTo(6, 0);
-    ctx.stroke();
-
-    ctx.strokeStyle = palette.antler;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(10.5, -4.4);
-    ctx.lineTo(12.8, -8.4);
-    ctx.moveTo(9.4, -5.2);
-    ctx.lineTo(8.2, -9.2);
-    ctx.stroke();
-
-    const stride = Math.sin(phase) * 8.2;
-    const lift = Math.max(0, Math.cos(phase)) * 6.4;
-    ctx.strokeStyle = palette.reindeer;
-    ctx.lineWidth = 1.6;
-    this.drawLeg(ctx, 6, 3, stride, lift, 1);
-    this.drawLeg(ctx, 8, 3, -stride * 0.7, lift * 0.6, -1);
-    this.drawLeg(ctx, -6, 3, -stride, lift, -1);
-    this.drawLeg(ctx, -8, 3, stride * 0.7, lift * 0.6, 1);
-
-    ctx.restore();
-  }
-
-  private drawLeg(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    stride: number,
-    lift: number,
-    bend: number
-  ): void {
-    const kneeX = x + stride * 0.45 + bend * 2.1;
-    const kneeY = y + 6 - lift * 1.1;
-    const hoofX = x + stride;
-    const hoofY = y + 14 - lift * 0.5;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(kneeX, kneeY);
-    ctx.lineTo(hoofX, hoofY);
-    ctx.stroke();
-  }
-
-  private drawSleighBody(ctx: CanvasRenderingContext2D, palette: SleighPalette): void {
-    ctx.strokeStyle = palette.runner;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-24, 4);
-    ctx.quadraticCurveTo(-6, 8, 16, 6);
-    ctx.quadraticCurveTo(30, 4, 36, -4);
-    ctx.stroke();
-
-    ctx.fillStyle = palette.sleigh;
-    ctx.beginPath();
-    ctx.moveTo(-16, -12);
-    ctx.lineTo(14, -12);
-    ctx.lineTo(20, -2);
-    ctx.lineTo(-20, -2);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = palette.sleighTrim;
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(-16, -12);
-    ctx.lineTo(14, -12);
-    ctx.lineTo(20, -2);
-    ctx.lineTo(-20, -2);
-    ctx.closePath();
-    ctx.stroke();
-
-    ctx.fillStyle = palette.sleighTrim;
-    ctx.fillRect(-6, -20, 14, 6);
-
-    ctx.fillStyle = palette.bag;
-    ctx.beginPath();
-    ctx.ellipse(-18, -14, 7, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = palette.santa;
-    ctx.beginPath();
-    ctx.ellipse(-2, -20, 6, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = palette.beard;
-    ctx.beginPath();
-    ctx.arc(-4, -28, 3, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = palette.santa;
-    ctx.beginPath();
-    ctx.moveTo(-8, -26);
-    ctx.lineTo(-2, -34);
-    ctx.lineTo(4, -26);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = palette.beard;
-    ctx.beginPath();
-    ctx.arc(-2, -34, 1.6, 0, Math.PI * 2);
-    ctx.fill();
   }
 }

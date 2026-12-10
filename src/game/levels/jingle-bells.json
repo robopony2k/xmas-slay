@@ -1,0 +1,1422 @@
+[
+  {
+    "id": "jb-001",
+    "time": 4.0,
+    "pitch": "G4",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G4",
+        "duration": 0.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-002",
+    "time": 4.5,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-003",
+    "time": 5.0,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-004",
+    "time": 5.5,
+    "pitch": "C5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "C5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-005",
+    "time": 6.0,
+    "pitch": "G4",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G4",
+        "duration": 1.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-006",
+    "time": 7.5,
+    "pitch": "G4",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G4",
+        "duration": 0.25
+      }
+    ]
+  },
+  {
+    "id": "jb-007",
+    "time": 7.75,
+    "pitch": "G4",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G4",
+        "duration": 0.25
+      }
+    ]
+  },
+  {
+    "id": "jb-008",
+    "time": 8.0,
+    "pitch": "G4",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G4",
+        "duration": 0.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-009",
+    "time": 8.5,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-010",
+    "time": 9.0,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-011",
+    "time": 9.5,
+    "pitch": "C5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "C5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-012",
+    "time": 10.0,
+    "pitch": "A4",
+    "kind": "accent",
+    "voices": [
+      {
+        "pitch": "A4",
+        "duration": 2.0
+      },
+      {
+        "pitch": "F2",
+        "duration": 2.0
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-013",
+    "time": 12.0,
+    "pitch": "A4",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "A4",
+        "duration": 0.5
+      },
+      {
+        "pitch": "F2",
+        "duration": 2.0
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-014",
+    "time": 12.5,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-015",
+    "time": 13.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-016",
+    "time": 13.5,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-017",
+    "time": 14.0,
+    "pitch": "B4",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "B4",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G2",
+        "duration": 2.0
+      },
+      {
+        "pitch": "D3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-018",
+    "time": 16.0,
+    "pitch": "G5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "G2",
+        "duration": 2.0
+      },
+      {
+        "pitch": "D3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-019",
+    "time": 16.5,
+    "pitch": "G5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-020",
+    "time": 17.0,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-021",
+    "time": 17.5,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-022",
+    "time": 18.0,
+    "pitch": "E5",
+    "kind": "accent",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 2.0
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-023",
+    "time": 20.0,
+    "pitch": "G4",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G4",
+        "duration": 0.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-024",
+    "time": 20.5,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-025",
+    "time": 21.0,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-026",
+    "time": 21.5,
+    "pitch": "C5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "C5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-027",
+    "time": 22.0,
+    "pitch": "G4",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G4",
+        "duration": 2.0
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-028",
+    "time": 24.0,
+    "pitch": "G4",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G4",
+        "duration": 0.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-029",
+    "time": 24.5,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-030",
+    "time": 25.0,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-031",
+    "time": 25.5,
+    "pitch": "C5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "C5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-032",
+    "time": 26.0,
+    "pitch": "A4",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "A4",
+        "duration": 1.5
+      },
+      {
+        "pitch": "F2",
+        "duration": 2.0
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-033",
+    "time": 27.5,
+    "pitch": "A4",
+    "kind": "accent",
+    "voices": [
+      {
+        "pitch": "A4",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-034",
+    "time": 28.0,
+    "pitch": "A4",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "A4",
+        "duration": 0.5
+      },
+      {
+        "pitch": "F2",
+        "duration": 2.0
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-035",
+    "time": 28.5,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-036",
+    "time": 29.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-037",
+    "time": 29.5,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-038",
+    "time": 30.0,
+    "pitch": "G5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "G2",
+        "duration": 2.0
+      },
+      {
+        "pitch": "D3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-039",
+    "time": 30.5,
+    "pitch": "G5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-040",
+    "time": 31.0,
+    "pitch": "G5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-041",
+    "time": 31.5,
+    "pitch": "G5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-042",
+    "time": 32.0,
+    "pitch": "A5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "A5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "G2",
+        "duration": 2.0
+      },
+      {
+        "pitch": "D3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-043",
+    "time": 32.5,
+    "pitch": "G5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-044",
+    "time": 33.0,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-045",
+    "time": 33.5,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-046",
+    "time": 34.0,
+    "pitch": "C5",
+    "kind": "accent",
+    "voices": [
+      {
+        "pitch": "C5",
+        "duration": 1.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-047",
+    "time": 36.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-048",
+    "time": 36.5,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-049",
+    "time": 37.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 1.0
+      }
+    ]
+  },
+  {
+    "id": "jb-050",
+    "time": 38.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-051",
+    "time": 38.5,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-052",
+    "time": 39.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 1.0
+      }
+    ]
+  },
+  {
+    "id": "jb-053",
+    "time": 40.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-054",
+    "time": 40.5,
+    "pitch": "G5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-055",
+    "time": 41.0,
+    "pitch": "C5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "C5",
+        "duration": 0.75
+      }
+    ]
+  },
+  {
+    "id": "jb-056",
+    "time": 41.75,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 0.25
+      }
+    ]
+  },
+  {
+    "id": "jb-057",
+    "time": 42.0,
+    "pitch": "E5",
+    "kind": "accent",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 2.0
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-058",
+    "time": 44.0,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "F2",
+        "duration": 2.0
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-059",
+    "time": 44.5,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-060",
+    "time": 45.0,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.75
+      }
+    ]
+  },
+  {
+    "id": "jb-061",
+    "time": 45.75,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.25
+      }
+    ]
+  },
+  {
+    "id": "jb-062",
+    "time": 46.0,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-063",
+    "time": 46.5,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-064",
+    "time": 47.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-065",
+    "time": 47.5,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.25
+      }
+    ]
+  },
+  {
+    "id": "jb-066",
+    "time": 47.75,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.25
+      }
+    ]
+  },
+  {
+    "id": "jb-067",
+    "time": 48.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "D3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "A3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-068",
+    "time": 48.5,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-069",
+    "time": 49.0,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-070",
+    "time": 49.5,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-071",
+    "time": 50.0,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 1.0
+      },
+      {
+        "pitch": "G2",
+        "duration": 2.0
+      },
+      {
+        "pitch": "D3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-072",
+    "time": 51.0,
+    "pitch": "G5",
+    "kind": "accent",
+    "voices": [
+      {
+        "pitch": "G5",
+        "duration": 1.0
+      }
+    ]
+  },
+  {
+    "id": "jb-073",
+    "time": 52.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-074",
+    "time": 52.5,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-075",
+    "time": 53.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 1.0
+      }
+    ]
+  },
+  {
+    "id": "jb-076",
+    "time": 54.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-077",
+    "time": 54.5,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-078",
+    "time": 55.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 1.0
+      }
+    ]
+  },
+  {
+    "id": "jb-079",
+    "time": 56.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-080",
+    "time": 56.5,
+    "pitch": "G5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-081",
+    "time": 57.0,
+    "pitch": "C5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "C5",
+        "duration": 0.75
+      }
+    ]
+  },
+  {
+    "id": "jb-082",
+    "time": 57.75,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 0.25
+      }
+    ]
+  },
+  {
+    "id": "jb-083",
+    "time": 58.0,
+    "pitch": "E5",
+    "kind": "accent",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 2.0
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-084",
+    "time": 60.0,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "F2",
+        "duration": 2.0
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-085",
+    "time": 60.5,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-086",
+    "time": 61.0,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.75
+      }
+    ]
+  },
+  {
+    "id": "jb-087",
+    "time": 61.75,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.25
+      }
+    ]
+  },
+  {
+    "id": "jb-088",
+    "time": 62.0,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-089",
+    "time": 62.5,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-090",
+    "time": 63.0,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-091",
+    "time": 63.5,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.25
+      }
+    ]
+  },
+  {
+    "id": "jb-092",
+    "time": 63.75,
+    "pitch": "E5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "E5",
+        "duration": 0.25
+      }
+    ]
+  },
+  {
+    "id": "jb-093",
+    "time": 64.0,
+    "pitch": "G5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G5",
+        "duration": 0.5
+      },
+      {
+        "pitch": "G2",
+        "duration": 2.0
+      },
+      {
+        "pitch": "D3",
+        "duration": 2.0
+      }
+    ]
+  },
+  {
+    "id": "jb-094",
+    "time": 64.5,
+    "pitch": "G5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "G5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-095",
+    "time": 65.0,
+    "pitch": "F5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "F5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-096",
+    "time": 65.5,
+    "pitch": "D5",
+    "kind": "fly",
+    "voices": [
+      {
+        "pitch": "D5",
+        "duration": 0.5
+      }
+    ]
+  },
+  {
+    "id": "jb-097",
+    "time": 66.0,
+    "pitch": "C5",
+    "kind": "accent",
+    "voices": [
+      {
+        "pitch": "C5",
+        "duration": 2.0
+      },
+      {
+        "pitch": "C3",
+        "duration": 2.0
+      },
+      {
+        "pitch": "G3",
+        "duration": 2.0
+      }
+    ]
+  }
+]

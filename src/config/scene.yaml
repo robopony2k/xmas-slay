@@ -28,23 +28,23 @@ stars: # Starfield density/speed/size
   minCount: 50
   parallax: 0.05
 
-clouds: # Parallax clouds (soft lobes)
-  spawnInterval: 6        # seconds between spawns
-  minSpeed: 10
-  maxSpeed: 25
-  minWidth: 70
-  maxWidth: 180
-  alpha: 0.24             # overall opacity
-  color: "#7a8ca5"
-  lobeCountMin: 4
+clouds: # Moonlit banks; recycle offscreen and scroll left behind the hills
+  seed: 731
+  minSpeed: 0             # optional leftward wind; flight distance drives parallax
+  maxSpeed: 0
+  minWidth: 180
+  maxWidth: 330
+  alpha: 0.3              # overall opacity
+  color: "#718aa5"
+  lobeCountMin: 5
   lobeCountMax: 8
-  morphSpeedMin: 0.025    # shape change speed range
-  morphSpeedMax: 0.06
-  morphAmpX: 10           # wobble amplitude
-  morphAmpY: 6
-  morphAmpR: 6
-  texturePuffCount: 12    # internal noise puffs
-  parallax: 0.08
+  morphSpeedMin: 0.02     # shape change speed range
+  morphSpeedMax: 0.05
+  morphAmpX: 3            # gentle silhouette movement
+  morphAmpY: 2
+  morphAmpR: 2
+  texturePuffCount: 8     # soft internal wisps
+  parallax: 0.06          # per-cloud depth remains slower than distant trees
 
 skyMessage: # Periodic snow word in the sky
   enabled: true

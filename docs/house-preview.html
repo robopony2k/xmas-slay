@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xmas Slay · Storybook house study</title>
+<style>
+  :root { color-scheme: dark; font: 15px/1.5 system-ui,sans-serif; background:#101f31; color:#e4d6b7; }
+  body { margin:24px auto; max-width:1200px; padding:0 16px; }
+  h1 { font: 30px Georgia,serif; margin-bottom:6px; } p { color:#aebdc1; }
+  .controls { display:flex; flex-wrap:wrap; gap:14px; align-items:end; margin:20px 0; }
+  label { display:grid; gap:5px; } button,select { font:inherit; padding:7px 10px; background:#213b48; color:#e4d6b7; border:1px solid #607780; border-radius:6px; }
+  canvas { display:block; max-width:100%; height:auto; border:1px solid #405862; border-radius:8px; margin:18px auto; }
+  #game { max-height:80vh; width:auto; } h2 { font:24px Georgia,serif; }
+</style>
+<h1>Storybook houses</h1>
+<p>A silent visual study. Compare regional architecture, gift receivers and the quieter distant village.</p>
+<div class="controls">
+  <label>Setting<select id="region"></select></label>
+  <label>Viewport<select id="size"><option value="1280,720">Desktop</option><option value="390,844">Phone</option><option value="568,320">Landscape phone</option></select></label>
+  <label>Close-up feedback<select id="state"><option value="normal">Waiting / missed</option><option value="active">Active</option><option value="delivered">Delivered</option></select></label>
+  <button id="pause" aria-pressed="false">Pause</button><button id="restart">Restart</button>
+</div>
+<canvas id="study" width="960" height="260" aria-label="Close-up house styles and delivery receivers"></canvas>
+<canvas id="game" width="1280" height="720" aria-label="Selected houses in the full game scene"></canvas>
+<h2>All twelve regions</h2>
+<p>Two domestic architectural inspirations per region, with seeded colour and proportion variations. Snow follows the existing chapter setting.</p>
+<canvas id="sheet" width="1200" height="1680" aria-label="Contact sheet of all twenty-four regional house styles"></canvas>
+<script type="module">
+  import { chapterDefinitions } from '../src/game/campaign.ts';
+  import { DEFAULT_HOUSES } from '../src/game/house-profiles.ts';
+  import { cottageShape, drawCottage } from '../src/game/cottages.ts';
+  import { carols } from '../src/game/levels.ts';
+  import { GameScene } from '../src/game/scene.ts';
+  import { GameSession } from '../src/game/session.ts';
+  const $ = id => document.getElementById(id);
+  const region = $('region'), size = $('size'), state = $('state');
+  region.innerHTML = '<option value="">Solo carols · winter cottages</option>' + chapterDefinitions.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  const study = $('study').getContext('2d'), game = $('game').getContext('2d'), sheet = $('sheet').getContext('2d');
+  let scene, session, time = 11, paused = false;
+  function ground(ctx, x, y, width, snow) {
+    ctx.fillStyle = snow ? '#566f7a' : '#34544e'; ctx.fillRect(x, y, width, 40);
+    ctx.strokeStyle = snow ? '#a1b8bd' : '#697c65'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + width, y); ctx.stroke();
+  }
+  function samples(ctx, chapter, x, y, width, height, scale, feedback) {
+    const profile = chapter?.scenery.houses ?? DEFAULT_HOUSES, snow = chapter?.scenery.snow ?? true;
+    ctx.fillStyle = chapter?.scenery.sky ?? '#14273e'; ctx.fillRect(x, y, width, height);
+    ground(ctx, x, y + height - 34, width, snow);
+    for (let i = 0; i < profile.styles.length; i++) {
+      const single = { ...profile, styles: [profile.styles[i]] };
+      let seed = 19 + i * 71;
+      // Show balcony/townhouse styles with two floors so their defining details are visible.
+      const twoFloors = profile.styles[i].balcony || profile.styles[i].id.includes('townhouse');
+      while (twoFloors && cottageShape(seed, scale, single).stories !== 2) seed++;
+      const house = cottageShape(seed, scale, single);
+      const cx = x + width * (i + .5) / profile.styles.length + house.width * .14;
+      ctx.save(); ctx.translate(cx, y + height - 33);
+      drawCottage(ctx, house, i, feedback === 'delivered', feedback === 'active', false, snow); ctx.restore();
+      ctx.fillStyle = '#cfceb7'; ctx.font = '12px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText(profile.styles[i].label, x + width * (i + .5) / profile.styles.length, y + height - 10);
+    }
+  }
+  function reset() {
+    const chapter = chapterDefinitions.find(c => c.id === region.value);
+    const level = carols.find(song => song.id === (chapter?.songId ?? 'jingle-bells'));
+    scene = new GameScene(level, {}); scene.setRegion(chapter?.scenery ?? null);
+    session = new GameSession(level); time = level.notes[Math.min(8, level.notes.length - 1)].time;
+    const [w,h] = size.value.split(',').map(Number); $('game').width = w; $('game').height = h; scene.resize(w,h);
+    Object.assign(scene.flight, { phase:'airborne', groundBlend:0, height:.42 });
+    samples(study, chapter, 0, 0, 960, 260, 1.7, state.value);
+  }
+  chapterDefinitions.forEach((chapter, i) => {
+    const x = i % 2 * 600, y = Math.floor(i / 2) * 280;
+    samples(sheet, chapter, x, y, 600, 280, 1.6, 'normal');
+    sheet.fillStyle = '#d8c7a5'; sheet.font = '19px Georgia'; sheet.textAlign = 'left'; sheet.fillText(chapter.name, x + 20, y + 28);
+  });
+  region.onchange = reset; size.onchange = reset; state.onchange = reset; $('restart').onclick = reset;
+  $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Play' : 'Pause'; $('pause').setAttribute('aria-pressed', String(paused)); };
+  reset(); let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    if (!paused) time += dt;
+    if (time > scene.level.duration - 2) reset();
+    scene.update(dt, time, 1, !paused);
+    // Visual feedback only; this study never schedules audio or alters scores.
+    if (state.value === 'delivered') for (const note of scene.visibleNotes(time))
+      session.resolved.set(note.id, { note, judgment:'perfect', time:note.time });
+    scene.draw(game, session, time, !paused); requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+</script>
+</html>

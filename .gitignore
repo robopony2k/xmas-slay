@@ -11,3 +11,9 @@ src/**/*.d.ts
 # IDE
 .vscode
 .DS_Store
+
+# Local analysis and verification artifacts
+.tools/
+.artifacts/
+__pycache__/
+*.pyc

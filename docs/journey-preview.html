@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xmas Slay · Travel sequence</title>
+<style>
+  body { margin: 20px; background: #0b1522; color: #eee5d2; font: 15px system-ui; }
+  main { max-width: 1280px; margin: auto; } h1 { font: 30px Georgia, serif; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0; }
+  select, button { color: inherit; background: #203b3b; border: 1px solid #627269; border-radius: 6px; padding: 8px; font: inherit; }
+  canvas { display: block; width: auto; max-width: 100%; max-height: 78vh; margin: auto; }
+  input { width: min(440px, 60vw); } output { font-variant-numeric: tabular-nums; }
+</style>
+<main><h1>Travel sequence</h1><p>Silent preview of the actual departure, moon crossing, destination arrival and return landing.</p>
+<div class="controls"><label>Journey <select id="leg"></select></label>
+<label>Viewport <select id="size"><option value="1280,720">Desktop</option><option value="390,844">Phone</option><option value="568,320">Landscape phone</option></select></label>
+<button id="pause">Pause</button><button id="restart">Replay sequence</button></div>
+<div class="controls"><input id="time" type="range" min="0" max="9" step=".01" value="0" aria-label="Travel time"><output id="status"></output></div>
+<canvas id="scene" width="1280" height="720" aria-label="Santa travelling between locations"></canvas></main>
+<script type="module">
+import { GameScene } from '../src/game/scene.ts';
+import { GameSession } from '../src/game/session.ts';
+import { compileWorld } from '../src/game/campaign.ts';
+import { stageWorld, journeyFrame } from '../src/game/journey.ts';
+const $ = id => document.getElementById(id), world = stageWorld(compileWorld()), canvas = $('scene'), ctx = canvas.getContext('2d');
+world.level.journey.legs.forEach((leg, i) => $('leg').add(new Option(`${leg.kind === 'return' ? 'Home' : leg.kind === 'departure' ? 'Departure' : 'Travel'} · ${leg.label}`, i)));
+let scene, session, time = 0, paused = false, last = performance.now();
+const leg = () => world.level.journey.legs[Number($('leg').value)];
+function reset() {
+  scene = new GameScene(world.level, {}); session = new GameSession(world.level); scene.resize(canvas.width, canvas.height); scene.flight.begin();
+  if (leg().kind !== 'departure') {
+    Object.assign(scene.flight, { phase: 'airborne', groundBlend: 0, height: .43 });
+    scene.setRegion(leg().from); scene.update(0, leg().start - .1, 1, false);
+  }
+  time = 0; $('time').max = leg().end - leg().start; render(0);
+}
+function render(dt) {
+  const source = leg().start + time;
+  if (leg().kind === 'departure' && time <= 3) scene.flight.update(dt, time, 0, 0, true);
+  scene.update(dt, source, 1, !paused); scene.draw(ctx, session, source, true);
+  $('time').value = time; const f = journeyFrame(leg(), source);
+  $('status').textContent = `${time.toFixed(2)}s · ${f.launch ? 'takeoff' : f.flyby !== null ? 'moon crossing' : f.t < 2.2 ? 'climb / pan up' : f.t < 4.8 ? 'pan down' : f.landing ? 'landing' : 'arrival'}`;
+}
+$('leg').onchange = reset;
+$('size').onchange = () => { [canvas.width, canvas.height] = $('size').value.split(',').map(Number); scene.resize(canvas.width, canvas.height); render(0); };
+$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Play' : 'Pause'; };
+$('restart').onclick = () => { paused = false; $('pause').textContent = 'Pause'; reset(); };
+$('time').oninput = () => { const chosen = Number($('time').value); reset(); time = chosen; render(0); };
+function tick(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; if (!paused) time = Math.min(Number($('time').max), time + dt); render(paused ? 0 : dt); requestAnimationFrame(tick); }
+reset(); requestAnimationFrame(tick);
+</script>
+</html>

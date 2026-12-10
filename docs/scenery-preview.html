@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xmas Slay · Regional scenery study</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; color: #eee5d2; background: #0b1522; font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 1280px; margin: auto; }
+  h1 { font: 32px Georgia, serif; margin: 0 0 8px; } h2 { font: 23px Georgia, serif; }
+  p, figcaption, output { color: #b5c8ce; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0; }
+  label { display: flex; gap: 8px; align-items: center; }
+  select, input, button { color: #eee5d2; background: #203b3b; border: 1px solid #627269; border-radius: 6px; padding: 7px; font: inherit; }
+  input[type=number] { width: 90px; } input[type=range] { width: min(420px, 60vw); }
+  button { cursor: pointer; } :focus-visible { outline: 2px solid #f2ce80; outline-offset: 3px; }
+  canvas { display: block; width: 100%; height: auto; background: #122738; border: 1px solid #354e59; border-radius: 8px; }
+  #scene { width: auto; max-width: 100%; max-height: 76vh; margin: auto; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  figure { margin: 0; } figcaption { margin: 6px 0; }
+  summary { cursor: pointer; font: 23px Georgia, serif; margin: 24px 0 16px; }
+  @media (max-width: 600px) { body { padding: 12px; } h1 { font-size: 26px; } }
+</style>
+<main>
+  <h1>Regional scenery study</h1>
+  <p>Silent views of the actual game renderer. Distant regional landmarks drift at 0.02× flight distance, behind clouds and the three wooded hill bands.</p>
+  <div class="controls">
+    <label>Chapter <select id="chapter"><option value="standalone">Standalone carol</option><option value="world">World route · follow borders</option></select></label>
+    <label>Viewport <select id="size"><option value="1280,720">Desktop</option><option value="390,844">Phone</option><option value="568,320">Landscape phone</option><option value="1920,1080">Wide</option></select></label>
+    <label>Seed <input id="seed" type="number" value="14" min="0" max="2147483647" step="1"></label>
+    <label>Tempo <select id="tempo"><option value=".8">0.8×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+    <button id="pause" type="button" aria-pressed="false">Pause</button>
+    <button id="takeoff" type="button">Takeoff</button>
+    <button id="border" type="button">Next world border</button>
+  </div>
+  <div class="controls"><label>Flight time <input id="seek" type="range" min="0" max="120" value="12" step=".1"></label><output id="status" aria-live="off"></output></div>
+  <canvas id="scene" width="1280" height="720" aria-label="Actual game scenery and notation at the selected viewport"></canvas>
+  <h2>Tree silhouettes and cottage reference · enlarged 3×</h2>
+  <canvas id="specimens" width="1120" height="190" aria-label="Three pine variants, six other tree families, and a one-storey village cottage at matching scale"></canvas>
+  <details open><summary>All 24 landmark silhouettes</summary><canvas id="landmarks" width="1120" height="1080" aria-label="Two original landmark groups for each of the twelve regions"></canvas></details>
+  <details id="gallery-details" open><summary>All twelve chapters · same seed and flight time</summary><div id="gallery" class="gallery"></div></details>
+  <p>Use Takeoff to inspect the ground run; use Next world border to inspect the one-second landmark crossfade. Pause and resize retain the same silhouettes. Landmarks are stylized regional sequences, rather than one geographically continuous city.</p>
+</main>
+<script type="module">
+  import { GameScene } from '../src/game/scene.ts';
+  import { GameSession } from '../src/game/session.ts';
+  import { jingleBells } from '../src/game/levels.ts';
+  import { compileWorld, chapterDefinitions, chapterAt, WorldMelodyMap } from '../src/game/campaign.ts';
+  import { FlightController } from '../src/game/flight.ts';
+  import { MelodyMap } from '../src/game/melody.ts';
+  import { Vegetation, drawVegetationTree, vegetationPalettes, VILLAGE_COTTAGE_HEIGHT } from '../src/game/vegetation.ts';
+  import { cottageShape, drawCottage } from '../src/game/cottages.ts';
+  import { drawLandmark, landmarkPalette, LANDMARK_NAMES } from '../src/game/landmarks.ts';
+
+  const $ = id => document.getElementById(id), canvas = $('scene'), ctx = canvas.getContext('2d');
+  const world = compileWorld();
+  for (const chapter of chapterDefinitions) $('chapter').add(new Option(chapter.name, chapter.id));
+  let scene, session, melody, time = 12, paused = matchMedia('(prefers-reduced-motion: reduce)').matches, currentRegion;
+  const seed = () => Number($('seed').value) >>> 0;
+  const region = () => chapterDefinitions.find(c => c.id === $('chapter').value)?.scenery ?? null;
+  const isWorld = () => $('chapter').value === 'world';
+
+  function reset(resetTime = true) {
+    [canvas.width, canvas.height] = $('size').value.split(',').map(Number);
+    const level = { ...(isWorld() ? world.level : jingleBells), seed: seed() };
+    melody = isWorld() ? new WorldMelodyMap(world) : new MelodyMap(level.notes);
+    session = new GameSession(level, melody);
+    scene = new GameScene(level, {}, new FlightController(melody), note =>
+      isWorld() ? chapterAt(world, note.time).scenery : region());
+    scene.resize(canvas.width, canvas.height); scene.flight.begin(); currentRegion = undefined;
+    if (resetTime) time = 12;
+    $('seek').max = String(level.duration);
+    render(0); drawSpecimens(); drawLandmarkSpecimens(); drawGallery();
+  }
+
+  function render(dt) {
+    const rate = Number($('tempo').value), duration = isWorld() ? world.level.duration : jingleBells.duration;
+    time = Math.min(duration, time + dt * rate);
+    const chapter = isWorld() ? chapterAt(world, time) : null;
+    if (isWorld()) melody.setTime(time);
+    const scenery = chapter?.scenery ?? region();
+    if (currentRegion !== scenery) {
+      scene.setRegion(scenery, chapter ? { start: chapter.start,
+        from: world.chapters[chapter.index - 1]?.scenery ?? null } : undefined);
+      currentRegion = scenery;
+    }
+    scene.flight.update(dt, time, 0, 0, true);
+    scene.update(dt, time, rate, true); scene.draw(ctx, session, time, true);
+    $('seek').value = String(time);
+    $('status').textContent = `${time.toFixed(1)} s · ${chapter?.name ?? ($('chapter').selectedOptions[0].text)} · ${scene.flight.phase}`;
+  }
+
+  function drawGallery() {
+    const gallery = $('gallery'); gallery.replaceChildren();
+    for (const chapter of chapterDefinitions) {
+      const figure = document.createElement('figure'), view = document.createElement('canvas'), caption = document.createElement('figcaption');
+      const level = { ...jingleBells, seed: seed() }, s = new GameScene(level, {}), session = new GameSession(level);
+      const [w, h] = $('size').value.split(',').map(Number), ratio = Math.min(1, 384 / w);
+      view.width = Math.round(w * ratio); view.height = Math.round(h * ratio);
+      const c = view.getContext('2d'); c.scale(ratio, ratio);
+      s.resize(w, h); s.setRegion(chapter.scenery); s.flight.begin(); s.flight.update(0, 12, 0, 0, true);
+      s.update(0, 12, 1, false); s.draw(c, session, 12, true);
+      caption.textContent = `${chapter.name} · ${chapter.scenery.landmarks.groups.map(kind => LANDMARK_NAMES[kind]).join(' → ')}`;
+      view.setAttribute('aria-label', caption.textContent);
+      figure.append(view, caption); gallery.append(figure);
+    }
+  }
+
+  function drawLandmarkSpecimens() {
+    const c = $('landmarks').getContext('2d'); c.clearRect(0, 0, 1120, 1080);
+    for (const [i, chapter] of chapterDefinitions.entries()) {
+      const region = chapter.scenery, palette = landmarkPalette(region.sky, region.horizon);
+      for (const [j, kind] of region.landmarks.groups.entries()) {
+        const index = i * 2 + j, x = index % 4 * 280, y = Math.floor(index / 4) * 180;
+        const sky = c.createLinearGradient(0, y, 0, y + 180);
+        sky.addColorStop(0, region.sky); sky.addColorStop(1, region.horizon);
+        c.fillStyle = sky; c.fillRect(x, y, 280, 180);
+        c.save(); c.translate(x + 140, y + 131); c.scale(.4, .4);
+        drawLandmark(c, kind, palette); c.restore();
+        c.fillStyle = '#d6dedb'; c.font = '12px system-ui'; c.textAlign = 'center';
+        c.fillText(LANDMARK_NAMES[kind], x + 140, y + 168);
+      }
+    }
+  }
+
+  function drawSpecimens() {
+    const c = $('specimens').getContext('2d'); c.clearRect(0, 0, 1120, 190);
+    c.fillStyle = '#142c40'; c.fillRect(0, 0, 1120, 190);
+    c.strokeStyle = '#52696a'; c.beginPath(); c.moveTo(0, 145); c.lineTo(1120, 145); c.stroke();
+    const kinds = ['pine', 'pine', 'pine', 'palm', 'acacia', 'round', 'eucalyptus', 'cypress', 'bare'];
+    for (const [i, kind] of kinds.entries()) {
+      const trees = [...new Vegetation(seed(), { coverage: .35, mix: [{ kind, weight: 100 }] }).visibleTrees(2, 0, 3000)];
+      const specimen = trees.find(t => !t.mature && (kind !== 'pine' || t.variant === i));
+      const tree = { ...specimen, height: VILLAGE_COTTAGE_HEIGHT };
+      drawVegetationTree(c, tree, i * 112 + 56, 145, 3, vegetationPalettes(null)[2], kind === 'pine');
+      c.fillStyle = '#c8d6d3'; c.font = '12px system-ui'; c.textAlign = 'center';
+      c.fillText(kind === 'pine' ? ['Spire', 'Full fir', 'Open pine'][i] : kind === 'round' ? 'Broadleaf' : kind[0].toUpperCase() + kind.slice(1), i * 112 + 56, 176);
+    }
+    // Seed 1 produces a one-storey cottage; 0.46 is the actual village scale.
+    c.save(); c.translate(1064, 145); drawCottage(c, cottageShape(1, .46 * 3), 0, false, false, true); c.restore();
+    c.fillStyle = '#c8d6d3'; c.font = '12px system-ui'; c.textAlign = 'center'; c.fillText('Cottage', 1064, 176);
+  }
+
+  function pauseLabel() { $('pause').textContent = paused ? 'Play' : 'Pause'; $('pause').setAttribute('aria-pressed', String(paused)); }
+  $('pause').onclick = () => { paused = !paused; pauseLabel(); };
+  $('chapter').onchange = () => reset();
+  $('size').onchange = () => {
+    [canvas.width, canvas.height] = $('size').value.split(',').map(Number);
+    scene.resize(canvas.width, canvas.height); render(0); drawGallery();
+  };
+  $('seed').onchange = () => reset(false);
+  $('seek').oninput = () => { time = Number($('seek').value); scene.flight.reset(); scene.flight.begin(); render(0); };
+  $('tempo').onchange = () => render(0);
+  $('takeoff').onclick = () => { time = 0; scene.flight.reset(); scene.flight.begin(); paused = false; pauseLabel(); render(0); };
+  $('border').onclick = () => {
+    const previous = isWorld() ? time : -1;
+    if (!isWorld()) { $('chapter').value = 'world'; reset(); }
+    const next = world.chapters.find(chapter => chapter.index > 0 && chapter.start > previous + 1);
+    time = next ? next.start - .7 : 0;
+    scene.flight.reset(); scene.flight.begin(); paused = false; pauseLabel(); render(0);
+  };
+  reset(); pauseLabel();
+  let previous = performance.now();
+  requestAnimationFrame(function frame(now) {
+    const dt = Math.min(.05, (now - previous) / 1000); previous = now;
+    if (!paused) render(dt);
+    requestAnimationFrame(frame);
+  });
+</script>
+</html>

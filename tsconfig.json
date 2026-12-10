@@ -2,6 +2,7 @@
   "extends": "./tsconfig.app.json",
   "compilerOptions": {
     "composite": true,
+    "noEmit": true,
     "types": ["vite/client"]
   }
 }

@@ -56,7 +56,7 @@ export interface SceneOptions {
     parallax?: number;
   };
   clouds?: {
-    spawnInterval?: number;
+    seed?: number;
     minSpeed?: number;
     maxSpeed?: number;
     minWidth?: number;
@@ -2972,6 +2972,7 @@ interface Cloud {
   width: number;
   height: number;
   speed: number;
+  depth: number;
   alphaScale: number;
   lobes: Lobe[];
   texturePuffs: Puff[];
@@ -3111,8 +3112,8 @@ function drawSnowCap(
 
 export class CloudsLayer extends BaseLayer {
   private clouds: Cloud[] = [];
-  private readonly spawnInterval: number; // seconds
-  private spawnAccumulator = 0;
+  private time = 0;
+  private readonly seed: number;
   private readonly minSpeed: number;
   private readonly maxSpeed: number;
   private readonly minWidth: number;
@@ -3127,188 +3128,124 @@ export class CloudsLayer extends BaseLayer {
   private readonly morphAmpY: number;
   private readonly morphAmpR: number;
   private readonly texturePuffCount: number;
-  private time = 0;
 
   constructor(width: number, height: number, options?: SceneOptions["clouds"]) {
-    super(width, height, options?.parallax ?? 0.08);
-    this.spawnInterval = options?.spawnInterval ?? 6;
-    this.minSpeed = options?.minSpeed ?? 10;
-    this.maxSpeed = options?.maxSpeed ?? 25;
-    this.minWidth = options?.minWidth ?? 80;
-    this.maxWidth = options?.maxWidth ?? 200;
-    this.alpha = options?.alpha ?? 0.24;
-    this.color = options?.color ?? "#8295ad";
-    this.lobeCountMin = Math.max(3, Math.floor(options?.lobeCountMin ?? 4));
+    super(width, height, options?.parallax ?? 0.06);
+    this.seed = options?.seed ?? 731;
+    this.minSpeed = options?.minSpeed ?? 0;
+    this.maxSpeed = options?.maxSpeed ?? 0;
+    this.minWidth = options?.minWidth ?? 180;
+    this.maxWidth = options?.maxWidth ?? 330;
+    this.alpha = options?.alpha ?? 0.3;
+    this.color = options?.color ?? "#718aa5";
+    this.lobeCountMin = Math.max(3, Math.floor(options?.lobeCountMin ?? 5));
     this.lobeCountMax = Math.max(this.lobeCountMin, Math.floor(options?.lobeCountMax ?? 8));
     this.morphSpeedMin = options?.morphSpeedMin ?? 0.02;
-    this.morphSpeedMax = options?.morphSpeedMax ?? 0.08;
-    this.morphAmpX = options?.morphAmpX ?? 10;
-    this.morphAmpY = options?.morphAmpY ?? 6;
-    this.morphAmpR = options?.morphAmpR ?? 6;
-    this.texturePuffCount = Math.max(0, Math.floor(options?.texturePuffCount ?? 14));
+    this.morphSpeedMax = options?.morphSpeedMax ?? 0.05;
+    this.morphAmpX = options?.morphAmpX ?? 3;
+    this.morphAmpY = options?.morphAmpY ?? 2;
+    this.morphAmpR = options?.morphAmpR ?? 2;
+    this.texturePuffCount = Math.max(0, Math.floor(options?.texturePuffCount ?? 8));
     this.seedClouds();
   }
 
-  update(dt: number): void {
-    this.time += dt;
-    this.spawnAccumulator += dt;
-    if (this.spawnAccumulator >= this.spawnInterval) {
-      this.spawnAccumulator -= this.spawnInterval;
-      this.spawnCloud();
-    }
+  update(dt: number): void { this.time += Math.max(0, dt); }
 
-    for (const cloud of this.clouds) {
-      cloud.x += cloud.speed * dt;
-    }
-
-    const maxX = this.width + this.width * 0.5;
-    this.clouds = this.clouds.filter((cloud) => cloud.x < maxX);
-  }
+  reset(): void { this.time = 0; }
 
   draw(ctx: CanvasRenderingContext2D, camera: Vector2): void {
-    const offset = this.parallaxOffset(camera);
-    ctx.save();
-    ctx.translate(-offset.x, -offset.y);
-
+    // Wrap only beyond the entire silhouette. Never wrap the camera itself:
+    // that made visible clouds jump right at every camera modulo boundary.
+    const margin = this.maxWidth * 2;
+    const span = this.width + margin * 2;
     for (const cloud of this.clouds) {
+      const depth = 0.35 + cloud.depth * 0.45;
+      const worldX = cloud.x - camera.x * this.parallax * depth - this.time * cloud.speed;
+      const x = ((worldX + margin) % span + span) % span - margin;
+      ctx.save();
+      ctx.translate(x - viewState.offsetX, cloud.y - viewState.offsetY - camera.y * this.parallax * depth);
       this.drawCloud(ctx, cloud);
+      ctx.restore();
     }
-
-    ctx.restore();
   }
 
-  protected handleResize(): void {
-    this.clouds = [];
-    this.seedClouds();
-  }
+  protected handleResize(): void { this.seedClouds(); }
 
   private seedClouds(): void {
-    const count = Math.round(this.width / 200);
+    const random = mulberry32(this.seed);
+    const scale = clamp(0.65, 1.2, this.width / 1000);
+    const margin = this.maxWidth * 2;
+    const span = this.width + margin * 2;
+    const count = Math.max(6, Math.ceil(span / (260 * scale)));
+    this.clouds = [];
     for (let i = 0; i < count; i++) {
-      this.spawnCloud(Math.random() * this.width);
+      const depth = random();
+      const width = (this.minWidth + random() * (this.maxWidth - this.minWidth)) * scale * (0.8 + depth * 0.35);
+      const height = width * (0.22 + random() * 0.09);
+      // A flattened, continuous bank with overlapping billows, rather than
+      // disconnected translucent circles. Keep the melody corridor quiet.
+      const lobes: Lobe[] = [];
+      const lobeCount = this.lobeCountMin + Math.floor(random() * (this.lobeCountMax - this.lobeCountMin + 1));
+      for (let j = 0; j < lobeCount; j++) {
+        const fraction = j / (lobeCount - 1);
+        lobes.push({ dx: width * (0.08 + fraction * 0.84),
+          dy: -height * (0.12 + Math.sin(fraction * Math.PI) * (0.2 + random() * 0.2)),
+          radius: height * (0.38 + Math.sin(fraction * Math.PI) * 0.2 + random() * 0.1),
+          phaseX: random() * 1000, phaseY: random() * 1000, phaseR: random() * 1000 });
+      }
+      const texturePuffs = Array.from({ length: this.texturePuffCount }, () => ({
+        dx: width * (0.12 + random() * 0.76), dy: -height * random() * 0.3,
+        radius: height * (0.25 + random() * 0.3), alpha: 0.06 + random() * 0.1,
+      }));
+      this.clouds.push({ x: -margin + (i + random() * 0.4) * span / count,
+        y: this.height * ((i % 3 === 0 ? 0.58 : 0.21) + (random() - 0.5) * 0.14),
+        width, height, depth, speed: (this.minSpeed + random() * (this.maxSpeed - this.minSpeed)) * (0.6 + depth * 0.4),
+        alphaScale: 0.55 + depth * 0.45, lobes, texturePuffs,
+        morphSpeed: this.morphSpeedMin + random() * (this.morphSpeedMax - this.morphSpeedMin), seed: random() * 1000 });
     }
-  }
-
-  private spawnCloud(initialX?: number): void {
-    const depth = Math.random(); // 0 far, 1 near
-    const width =
-      (this.minWidth + Math.random() * (this.maxWidth - this.minWidth)) *
-      (0.7 + depth * 0.6);
-    const height = width * (0.35 + Math.random() * 0.15);
-    const x = initialX ?? -width;
-    // Cluster clouds into two loose bands, avoiding the corridor center
-    const bandCenters = [0.28, 0.62];
-    const band = bandCenters[Math.random() < 0.5 ? 0 : 1];
-    let y = this.height * (band + (Math.random() - 0.5) * 0.12);
-    const corridorCenter = 0.45;
-    const corridorWidth = 0.16;
-    const corridorBand = 1 - Math.abs(y / this.height - corridorCenter) / corridorWidth;
-    if (corridorBand > 0.2) {
-      y += (y / this.height < corridorCenter ? -1 : 1) * this.height * 0.08;
-    }
-    y += depth * this.height * 0.12;
-    const speed =
-      (this.minSpeed + Math.random() * (this.maxSpeed - this.minSpeed)) *
-      (0.65 + depth * 0.6);
-    const alphaScale = 0.5 + depth * 0.7;
-    const morphSpeed =
-      this.morphSpeedMin +
-      Math.random() * (this.morphSpeedMax - this.morphSpeedMin);
-    const seed = Math.random() * 1000;
-
-    const lobeCount =
-      this.lobeCountMin +
-      Math.floor(Math.random() * (this.lobeCountMax - this.lobeCountMin + 1));
-    const lobes: Lobe[] = [];
-    for (let i = 0; i < lobeCount; i++) {
-      const dx = width * (0.05 + Math.random() * 0.9);
-      const dy = height * (Math.random() * 0.4 - 0.2);
-      const radius = height * (0.3 + Math.random() * 0.55);
-      lobes.push({
-        dx,
-        dy,
-        radius,
-        phaseX: Math.random() * 1000,
-        phaseY: Math.random() * 1000,
-        phaseR: Math.random() * 1000,
-      });
-    }
-
-    const texturePuffs: Puff[] = [];
-    for (let i = 0; i < this.texturePuffCount; i++) {
-      const dx = width * (0.2 + Math.random() * 0.6);
-      const dy = height * (Math.random() * 0.25 - 0.125);
-      const radius = height * (0.05 + Math.random() * 0.1);
-      const alpha = 0.1 + Math.random() * 0.1;
-      texturePuffs.push({ dx, dy, radius, alpha });
-    }
-
-    this.clouds.push({
-      x,
-      y,
-      width,
-      height,
-      speed,
-      alphaScale,
-      lobes,
-      texturePuffs,
-      morphSpeed,
-      seed,
-    });
+    this.clouds.sort((a, b) => a.depth - b.depth);
   }
 
   private drawCloud(ctx: CanvasRenderingContext2D, cloud: Cloud): void {
-    const { x, y, lobes, texturePuffs, morphSpeed, alphaScale, seed } = cloud;
+    const { width, height, lobes, texturePuffs, morphSpeed, alphaScale, seed } = cloud;
     const t = this.time * morphSpeed;
-    const yNorm = y / this.height;
-    const corridorCenter = 0.45;
-    const corridorWidth = 0.16;
-    const corridorBand = clamp(0, 1, 1 - Math.abs(yNorm - corridorCenter) / corridorWidth);
-    const corridorFade = 1 - corridorBand * 0.4;
-
+    const corridor = clamp(0, 1, 1 - Math.abs(cloud.y / this.height - 0.45) / 0.16);
     ctx.save();
-
+    ctx.globalAlpha = this.alpha * alphaScale * (1 - corridor * 0.45);
+    // Fill the whole silhouette once so overlaps don't become dark discs.
+    ctx.beginPath();
+    ctx.ellipse(width * 0.5, 0, width * 0.5, height * 0.27, 0, 0, Math.PI * 2);
     for (const lobe of lobes) {
-      ctx.save();
       const dx = lobe.dx + noise1d(t + lobe.phaseX + seed) * this.morphAmpX;
       const dy = lobe.dy + noise1d(t * 0.9 + lobe.phaseY + seed) * this.morphAmpY;
-      const radius =
-        lobe.radius + noise1d(t * 1.1 + lobe.phaseR + seed) * this.morphAmpR;
-
-      ctx.translate(x + dx, y + dy);
-
-      const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-      gradient.addColorStop(0, toRgba(this.color, 0.9));
-      gradient.addColorStop(0.55, toRgba(this.color, 0.55));
-      gradient.addColorStop(1, toRgba(this.color, 0));
-
-      ctx.globalAlpha = this.alpha * alphaScale * corridorFade;
-      ctx.fillStyle = gradient;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, radius, radius * 0.78, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
+      const radius = Math.max(1, lobe.radius + noise1d(t * 1.1 + lobe.phaseR + seed) * this.morphAmpR);
+      ctx.moveTo(dx + radius, dy);
+      ctx.ellipse(dx, dy, radius, radius * 0.78, 0, 0, Math.PI * 2);
     }
+    const body = ctx.createLinearGradient(0, -height, 0, height * 0.3);
+    body.addColorStop(0, "#c2d2df");
+    body.addColorStop(0.28, "#a0b5ca");
+    body.addColorStop(0.6, this.color);
+    body.addColorStop(1, toRgba(this.color, 0));
+    ctx.fillStyle = body;
+    ctx.fill();
+    ctx.clip();
 
-    if (texturePuffs.length > 0) {
-      ctx.globalAlpha = this.alpha * alphaScale * 0.6 * corridorFade;
-      ctx.fillStyle = toRgba(this.color, 0.2);
-      for (const puff of texturePuffs) {
-        ctx.beginPath();
-        ctx.ellipse(
-          x + puff.dx,
-          y + puff.dy,
-          puff.radius,
-          puff.radius * 0.85,
-          0,
-          0,
-          Math.PI * 2
-        );
-        ctx.fill();
-      }
+    // A broad, cool silver edge and soft internal wisps suggest moonlight
+    // without brightening the notes or adding expensive canvas blur filters.
+    const light = ctx.createRadialGradient(width * 0.34, -height * 0.58, 0,
+      width * 0.34, -height * 0.58, width * 0.48);
+    light.addColorStop(0, "rgba(210, 227, 239, 0.32)");
+    light.addColorStop(1, "rgba(210, 227, 239, 0)");
+    ctx.fillStyle = light;
+    ctx.fillRect(-height, -height * 1.2, width + height * 2, height * 1.6);
+    for (const puff of texturePuffs) {
+      const texture = ctx.createRadialGradient(puff.dx, puff.dy, 0, puff.dx, puff.dy, puff.radius);
+      texture.addColorStop(0, `rgba(195, 215, 233, ${puff.alpha})`);
+      texture.addColorStop(1, "rgba(195, 215, 233, 0)");
+      ctx.fillStyle = texture;
+      ctx.fillRect(puff.dx - puff.radius, puff.dy - puff.radius, puff.radius * 2, puff.radius * 2);
     }
-
     ctx.restore();
   }
 }

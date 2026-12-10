@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xmas Slay · Storybook flight study</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px; background: #080f1d; color: #eee5d2; font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 1060px; margin: auto; }
+  h1 { font: 36px Georgia, serif; margin: 0 0 8px; } h2 { font: 24px Georgia, serif; margin-top: 32px; }
+  p { color: #b7c5d2; } .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 22px 0; }
+  label { display: inline-flex; align-items: center; gap: 8px; }
+  button, select { background: #203246; color: #eee5d2; border: 1px solid #546779; border-radius: 6px; padding: 9px 12px; font: inherit; }
+  button { cursor: pointer; } button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #e8c477; outline-offset: 3px; }
+  canvas { display: block; width: 100%; height: auto; border: 1px solid #34495d; border-radius: 12px; }
+  #game { max-height: 78vh; width: auto; max-width: 100%; margin: auto; }
+  .frame { background: #0b1729; border-radius: 12px; }
+  @media (max-width: 600px) { body { padding: 16px; } h1 { font-size: 28px; } }
+</style>
+<main>
+  <h1>Storybook flight study</h1>
+  <p>A silent preview of the actual game artwork: three staggered pairs, articulated gallops, curved traces, and a sleigh that settles behind the team.</p>
+  <div class="controls">
+    <button id="pause" type="button" aria-pressed="false">Pause</button>
+    <button id="restart" type="button">Restart</button>
+    <button id="throw" type="button">Throw a present</button>
+    <label>Flight <select id="motion"><option value="turns">Climb and descend</option><option value="cruise">Cruise</option><option value="launch">Takeoff</option><option value="moon">Across the moon</option></select></label>
+    <label>Tempo <select id="rate"><option value=".8">0.8×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+    <label>Game size <select id="size"><option value="1280,720">Desktop</option><option value="390,844">Phone</option><option value="568,320">Landscape phone</option></select></label>
+  </div>
+  <canvas id="study" width="960" height="300" aria-label="Enlarged animated sleigh and reindeer team"></canvas>
+  <p>The leader’s nose remains at the collection point through every turn. Pause freezes limbs, cloth, load settling, and the snow wake together.</p>
+  <h2>At gameplay size</h2>
+  <div class="frame"><canvas id="game" width="1280" height="720" aria-label="Actual game scene at the selected viewport size"></canvas></div>
+  <h2>Gallop pose sheet</h2>
+  <canvas id="poses" width="960" height="380" aria-label="Six successive poses from one complete flying gallop"></canvas>
+</main>
+<script type="module">
+  import { SantaSleighLayer, PLAYER_RUNNER_CLEARANCE } from '../src/render/layers/santa.ts';
+  import { GameScene } from '../src/game/scene.ts';
+  import { GameSession } from '../src/game/session.ts';
+  import { jingleBells } from '../src/game/levels.ts';
+  import { routePosition } from '../src/game/flight.ts';
+  const $ = id => document.getElementById(id);
+  const study = $('study'), ctx = study.getContext('2d'), game = $('game'), gctx = game.getContext('2d');
+  let layer, scene, session, time = 0, sourceTime = 0, paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function reset() {
+    time = 0; sourceTime = 0;
+    layer = new SantaSleighLayer(960, 300, { sparkleRate: 0 });
+    [game.width, game.height] = $('size').value.split(',').map(Number);
+    session = new GameSession(jingleBells); scene = new GameScene(jingleBells, {});
+    scene.resize(game.width, game.height);
+    if ($('motion').value === 'launch') scene.flight.begin();
+    render(0);
+  }
+  function render(dt) {
+    const rate = Number($('rate').value), motion = $('motion').value;
+    time += dt; sourceTime += dt * rate;
+    const launch = motion === 'launch';
+    const raw = Math.max(0, Math.min(1, (sourceTime - .45) / 2.55));
+    const climb = raw * raw * (3 - 2 * raw), ground = launch ? 1 - climb : 0;
+    const y = launch ? 235 + (165 - 235) * climb - PLAYER_RUNNER_CLEARANCE * 2.7 * ground
+      : motion === 'turns' ? 165 + Math.sin(sourceTime * 1.4) * 45 : 165;
+    layer.setPlayerPose(140, y, 2.7, { x: 400 * rate, y: Math.cos(sourceTime * 1.4) * 63 * rate },
+      time, ground, sourceTime, launch ? routePosition(sourceTime) * 90 / 2.7 : 0);
+    const sky = ctx.createLinearGradient(0, 0, 0, 300); sky.addColorStop(0, '#081321'); sky.addColorStop(1, '#203d51');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 960, 300);
+    if (motion === 'moon') { ctx.fillStyle = '#81909b'; ctx.beginPath(); ctx.arc(680, 150, 73, 0, Math.PI * 2); ctx.fill(); }
+    if (launch) { ctx.fillStyle = '#a8c2cc'; ctx.fillRect(0, 235, 960, 65); }
+    layer.draw(ctx, { x: 0, y: 0 });
+    ctx.strokeStyle = '#d7bf83'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(680, y, 16, 24, 0, 0, Math.PI * 2); ctx.stroke();
+    if (launch) scene.flight.update(dt, sourceTime, 0, 0, true);
+    else Object.assign(scene.flight, { phase: 'airborne', groundBlend: 0,
+      height: motion === 'moon' ? .14 : .42 + (motion === 'turns' ? Math.sin(sourceTime * 1.4) * .08 : 0),
+      velocity: motion === 'turns' ? Math.cos(sourceTime * 1.4) * .112 * rate : 0,
+      horizontal: motion === 'moon' ? -.65 : 0 });
+    const songTime = launch ? sourceTime : 8 + sourceTime;
+    scene.update(dt, songTime, rate, true);
+    for (const result of session.advance(songTime, scene.flight.height, rate)) if (result.judgment !== 'miss') scene.addDrop(result);
+    scene.draw(gctx, session, songTime, true);
+  }
+  function pauseLabel() { $('pause').textContent = paused ? 'Play' : 'Pause'; $('pause').setAttribute('aria-pressed', String(paused)); }
+  $('pause').onclick = () => { paused = !paused; pauseLabel(); };
+  $('restart').onclick = reset;
+  $('throw').onclick = () => {
+    layer.beginPlayerThrow();
+    scene.addDrop({ judgment: 'perfect', time: ($('motion').value === 'launch' ? 0 : 8) + sourceTime });
+  };
+  $('motion').onchange = reset; $('size').onchange = reset;
+  const sheet = $('poses').getContext('2d'); sheet.fillStyle = '#101f31'; sheet.fillRect(0, 0, 960, 380);
+  for (let i = 0; i < 6; i++) {
+    const x = i % 3 * 320, y = Math.floor(i / 3) * 190;
+    sheet.save(); sheet.translate(x, y);
+    sheet.fillStyle = '#d4c39f'; sheet.font = '14px system-ui'; sheet.fillText(`Gallop · ${i + 1}/6`, 20, 30);
+    const pose = new SantaSleighLayer(320, 190, { sparkleRate: 0 });
+    pose.setPlayerPose(40, 125, 1.1, { x: 400, y: 0 }, i / 6 * Math.PI * 2 / 6.2);
+    pose.draw(sheet, { x: 0, y: 0 }); sheet.restore();
+  }
+  reset(); pauseLabel();
+  let last = performance.now();
+  requestAnimationFrame(function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    if (!paused) { if (sourceTime > 10) reset(); render(dt); }
+    requestAnimationFrame(frame);
+  });
+</script>
+</html>
