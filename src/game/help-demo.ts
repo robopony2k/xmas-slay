@@ -3,10 +3,10 @@ import type { Carol } from "./levels";
 import { TUNING } from "./types";
 
 export const helpPages = [
-  { title: "Follow the melody", caption: "Move your mouse or drag to lead the reindeer through notes. Touch any note in a joined group to play it all. Gold notes collect automatically for double points.", keys: "Move / drag · W / S or ↑ / ↓ to hold a lane" },
-  { title: "Find your pace", caption: "Move forward to speed up; move back to slow down. Faster flight increases your final score bonus. Return to the middle to cruise.", keys: "← / A slower · D / → faster" },
-  { title: "Build Christmas Spirit", caption: "Keep hitting notes to charge Spirit: 1× → 2× → 4× → 8×. A mistake breaks the streak and drops one Spirit tier.", keys: "Watch the meter fill and the team light up" },
-  { title: "Come back for a miss", caption: "Missed notes stay in the world. Move back through one to play it late while the music continues. Centered hits ring true; less accurate hits sound off-key.", keys: "No tapping required — fly through the note" },
+  { title: "Follow the melody", caption: "Move your mouse or drag the pad in the lower left to fly through notes. Any note in a chord plays the whole chord. Gold notes earn double points.", keys: "W / S or ↑ / ↓ to change lanes" },
+  { title: "Find your pace", caption: "Move right to go faster or left to slow down. Lift your thumb to return to cruise speed. Faster flight boosts your final score.", keys: "← / A slower · D / → faster" },
+  { title: "Build Christmas Spirit", caption: "Hit notes in a row to raise Spirit: 1× → 2× → 4× → 8×. A mistake breaks the streak and drops one tier.", keys: "" },
+  { title: "Come back for a miss", caption: "Fly back through a missed note to collect it while the music continues. Centered hits ring true. Less accurate hits sound off-key.", keys: "" },
 ] as const;
 
 /** Short authored examples borrow the released song's voices, never its saved setup. */

@@ -26,19 +26,18 @@ function mapSvg(world: WorldCampaign, prefix: string, interactive: boolean): str
       return `<g id="${prefix}-node-${index}" class="world-node" transform="translate(${p.x} ${p.y})" ${interactive ? `role="button" tabindex="0" aria-label="${index + 1}. ${escape(label)}" aria-pressed="${index === 0}"` : ''}><title>${escape(label)}</title><circle r="${interactive ? 14 : 9}"/>${interactive ? `<text text-anchor="middle" dy="4">${index + 1}</text>` : ''}</g>`;
     }).join("")}
     ${!interactive ? `<circle id="${prefix}-santa" class="world-santa" r="7" cx="${points[0].x}" cy="${points[0].y}"/>` : ''}
-    <text x="20" y="424" class="world-map-caption">NORTH POLE DEPARTURE · FOLLOW THE NIGHT</text>
   </svg>`;
 }
 
 export function worldMarkup(world: WorldCampaign): string {
   const duration = `${Math.floor(world.level.duration / 60)}:${String(Math.round(world.level.duration % 60)).padStart(2, "0")}`;
   return `<section id="world-map-card" class="intro-card world-card" hidden aria-label="World Journey departure map">
-    <div class="world-card-heading"><span class="eyebrow">ONE NIGHT · TWELVE CHAPTERS</span><h2>Follow the night.</h2><p>Around the world in one flight. Your streak crosses every border.</p></div>
+    <div class="world-card-heading"><h2>Christmas Eve World Tour</h2></div>
     ${mapSvg(world, "departure", true)}
     <label class="world-chapter-label" for="world-chapter-select">Explore the route<select id="world-chapter-select">${world.chapters.map(chapter => `<option value="${chapter.index}">${chapter.index + 1}. ${escape(chapter.name)}</option>`).join("")}</select></label>
     ${difficultyMarkup("world")}
     <div class="world-inspection"><span id="world-inspect-number" class="eyebrow"></span><h3 id="world-inspect-title"></h3><p id="world-inspect-countries"></p><p id="world-inspect-song"></p></div>
-    <div class="world-departure"><div><b id="world-duration">${duration} at cruise</b><span>North Pole departure &amp; return · Pause whenever you need</span><span id="world-best"></span></div><button id="world-start" class="primary-button">Begin world flight <span>↗</span></button></div>
+    <div class="world-departure"><div><b id="world-duration">${duration} at cruise</b><span id="world-best"></span></div><button id="world-start" class="primary-button">Begin world flight <span>↗</span></button></div>
     <button id="world-back" class="text-button">Back to Menu</button><p id="world-load-message" class="load-message" role="status"></p>
   </section>
   <aside id="world-transition" class="world-transition" hidden aria-label="Travelling to the next chapter">${mapSvg(world, "travel", false)}<span id="world-arrival" role="status"></span></aside>
@@ -130,7 +129,8 @@ export class WorldView {
   summary(resolved: ReadonlyMap<string, Delivery>): string {
     return `${mapSvg(this.world, "result", false)}<ol class="world-visits">${this.world.chapters.map(chapter => {
       const hits = chapter.notes.filter(note => (resolved.get(note.id)?.points ?? 0) > 0).length;
-      return `<li><span>${chapter.index + 1}. ${escape(chapter.name)}</span><b>Visited · ${Math.round(hits / chapter.notes.length * 100)}%</b></li>`;
+      const percent = Math.round(hits / chapter.notes.length * 100);
+      return `<li><span>${chapter.index + 1}. ${escape(chapter.name)}</span> <b>${percent}%</b></li>`;
     }).join("")}</ol>`;
   }
 }

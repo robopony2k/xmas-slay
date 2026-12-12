@@ -1,12 +1,30 @@
 // Produce concrete board definitions for review/import in LootLocker. No API calls.
-import { build } from 'esbuild';
+import ts from 'typescript';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
-const bundle = async path => {
-  const result = await build({entryPoints:[resolve(path)],absWorkingDir:process.cwd(),
-    tsconfigRaw:{compilerOptions:{target:'ES2022'}},bundle:true,platform:'node',format:'esm',write:false});
-  return import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].text).toString('base64'));
-};
+import { dirname, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+// Vite no longer depends on esbuild. Use the project's installed TypeScript
+// compiler and import the real rules, keeping generated board keys authoritative.
+const compiled = new Map();
+async function compile(path) {
+  const sourcePath = resolve(path);
+  if (compiled.has(sourcePath)) return compiled.get(sourcePath);
+  const out = resolve('.artifacts/leaderboard-modules', relative(process.cwd(), sourcePath).replace(/\.(ts|json)$/, '.mjs'));
+  compiled.set(sourcePath, out);
+  await mkdir(dirname(out), { recursive: true });
+  const source = await readFile(sourcePath, 'utf8');
+  let js = path.endsWith('.json') ? `export default ${source};` : ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+  }).outputText;
+  for (const [, specifier] of [...js.matchAll(/from ["'](\.[^"']+)["']/g)]) {
+    const dependency = await compile(resolve(dirname(sourcePath), specifier + (specifier.endsWith('.json') ? '' : '.ts')));
+    const url = pathToFileURL(dependency).href;
+    js = js.replaceAll(`from "${specifier}"`, `from "${url}"`).replaceAll(`from '${specifier}'`, `from '${url}'`);
+  }
+  await writeFile(out, js);
+  return out;
+}
+const bundle = async path => import(pathToFileURL(await compile(path)).href);
 const {challengeFor,challengeFromKey,defaultSelection,defaultChallenge} = await bundle('src/game/arrangement.ts');
 const {boardKey,periods,periodLabels} = await bundle('src/game/leaderboards.ts');
 const {difficultyIds,isDifficulty} = await bundle('src/game/difficulty.ts');
@@ -43,6 +61,7 @@ const plan = challenges.flatMap(challenge => periods.map(period => ({
     enable_game_api_writes:true,overwrite_score_on_submit:false,has_metadata:false},
   reset:cron[period] ? {timezone:'UTC',cron:cron[period],action:'reset'} : null,
 })));
+if (new Set(plan.map(item => item.request.key)).size !== plan.length) throw Error('Hosted board key normalization produced duplicate keys.');
 const output=value('--output')??'.artifacts/leaderboard-plan.json';
 await mkdir(dirname(output),{recursive:true});await writeFile(output,JSON.stringify(plan,null,2)+'\n');
 console.log(`${plan.length} separate board definitions written to ${output}. No online boards were created.`);

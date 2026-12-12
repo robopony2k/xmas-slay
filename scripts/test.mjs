@@ -52,3 +52,4 @@ await import(pathToFileURL(resolve('tests/menu.test.mjs')).href);
 await import(pathToFileURL(resolve('tests/score-panel.test.mjs')).href);
 
 await import(pathToFileURL(resolve('tests/difficulty.test.mjs')).href);
+await import(pathToFileURL(resolve('tests/lootlocker-setup.test.mjs')).href);

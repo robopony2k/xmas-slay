@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import leaderboardConfig from '../.artifacts/unit/src/config/leaderboards.mjs';
 import { installAudio, FakeAudioContext } from './fake-audio.mjs';
 import { GameSession } from '../.artifacts/unit/src/game/session.mjs';
 import { GameScene } from '../.artifacts/unit/src/game/scene.mjs';
@@ -14,6 +15,11 @@ import { SongTitle } from '../.artifacts/unit/src/game/song-title.mjs';
 
 // Exercise the actual app entrypoint and its event listeners without browser timing noise.
 for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'player'} navigation, audio, interruptions and scores`, async t => {
+  // These navigation scenarios intentionally exercise the offline release state,
+  // independently of the developer's configured Game API key and real network.
+  const previousGameKey = leaderboardConfig.gameKey;
+  leaderboardConfig.gameKey = '';
+  t.after(() => { leaderboardConfig.gameKey = previousGameKey; });
   let sceneDraws = 0;
   const drawScene = GameScene.prototype.draw;
   t.mock.method(GameScene.prototype, 'draw', function (...args) { sceneDraws++; return drawScene.apply(this, args); });
@@ -89,7 +95,8 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   let reducedMotion = false;
   const win = new EventTarget(); win.matches = () => false; win.location = { search: developer ? '?dev=1' : '' };
   const saved = new Map(); win.localStorage = { getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value) };
-  win.matchMedia = () => ({ matches: reducedMotion });
+  win.matchMedia = query => query === '(orientation: portrait)'
+    ? { get matches() { return innerHeight >= innerWidth; } } : { matches: reducedMotion };
   const doc = new EventTarget();
   Object.assign(doc, { body, activeElement: body, visibilityState: 'visible', hidden: false,
     createElement: () => new Element(),
@@ -113,11 +120,11 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
     Object.assign(event, { code, key: code === 'Space' ? ' ' : code, repeat });
     win.dispatchEvent(event);
   };
-  const pointer = (type, height, pointerType = 'mouse', pointerId = 1, x = null) => {
+  const pointer = (type, height, pointerType = 'mouse', pointerId = 1, x = null, target = canvas) => {
     const event = new Event(type, { cancelable: true });
     const { cruise } = flightLayout(innerWidth);
     Object.assign(event, { clientX: x ?? cruise, clientY: height * innerHeight, pointerType, pointerId, button: 0 });
-    canvas.dispatchEvent(event);
+    target.dispatchEvent(event);
   };
 
   const { flightLayout } = await import('../.artifacts/unit/src/game/steering.mjs');
@@ -136,8 +143,6 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   assert.equal(elements.has('leaderboard-setup'), false);
   key('Space'); await flush(); frame();
   assert.equal(body.dataset.state, 'ready', 'home shortcut cannot start a hidden flight');
-  await click('player-toggle');
-  assert.equal(body.dataset.state, 'ready', 'hidden play control cannot start from home');
   await click('help-open'); frame();
   assert.equal(body.dataset.page, 'help');
   assert.equal(elements.get('help-title').textContent, 'Follow the melody');
@@ -329,7 +334,7 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   assert.equal(elements.get('score').textContent, firstScore, 'delivery subtotal excludes the end-of-run speed bonus');
   assert.equal(elements.get('spirit-meter').getAttribute('aria-valuenow'), '20');
   assert.equal(elements.get('combo-copy').textContent, '1 in a row · 4 to 2×');
-  assert.equal(elements.get('speed-bonus').textContent, `Projected speed bonus ×${session.speedBonus.toFixed(2)}`);
+  assert.equal(elements.get('speed-bonus').textContent, `Speed bonus ×${session.speedBonus.toFixed(2)}`);
   assert.equal(elements.get('deliveries').textContent, `1 / ${notes.length} delivered`);
   assert.equal(audio.leadNotes.length, notes[0].voices.length, 'the visible crossing plays the lead group');
   key('Space', true); frame();
@@ -347,9 +352,17 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   assert.equal(transport.rate, 1, 'the neutral pointer position cruises');
   const accent = notes.find(n => n.kind === 'accent');
   const accentHeight = map.height(accent);
+  const pad = elements.get('touch-steering');
   pointer('pointerdown', accentHeight, 'touch', 7);
-  assert(canvas.hasPointerCapture(7));
-  pointer('pointerdown', .6, 'touch', 8); pointer('pointermove', .6, 'touch', 8);
+  assert.equal(canvas.hasPointerCapture(7), false, 'touching the notes does not steer');
+  const touchY = .72;
+  const hitY = touchY + (accentHeight - .6) * 64 / (.33 * innerHeight);
+  pointer('pointerdown', touchY, 'touch', 7, 80, pad);
+  assert(pad.hasPointerCapture(7));
+  frame();
+  assert.equal(transport.rate, 1, 'touching down does not change tempo');
+  pointer('pointermove', hitY, 'touch', 7, 80, pad);
+  pointer('pointerdown', .85, 'touch', 8, 98, pad); pointer('pointermove', .85, 'touch', 8, 98, pad);
   for (let i = 0; i < 30; i++) frame();
   // Let the eased lead reach the world crossing, just beyond the chart timestamp.
   seek(accent.time + .001);
@@ -358,7 +371,7 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   assert.match(elements.get('feedback').textContent, /Perfect/);
   assert.equal(goldHit.note.id, accent.id, 'touch steering alone collects the gold group');
   assert.equal(goldHit.points, Math.round(200 * goldHit.precisionFactor * goldHit.streakMultiplier));
-  assert.equal(audio.leadNotes.at(-1).cents, 0, 'a Perfect gold note plays in tune');
+  assert(Math.abs(audio.leadNotes.at(-1).cents) < 1e-9, 'a centered gold note plays in tune');
   const goldScore = elements.get('score').textContent;
   const goldFeedback = elements.get('feedback').textContent;
   const goldSounds = audio.leadNotes.length;
@@ -367,18 +380,38 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   assert.equal(elements.get('feedback').textContent, goldFeedback);
   assert.equal(audio.leadNotes.length, goldSounds, 'Space cannot replay the lead');
   frame();
-  pointer('pointerup', accentHeight, 'touch', 7);
-  assert.equal(canvas.hasPointerCapture(7), false);
+  pointer('pointerup', hitY, 'touch', 7, 80, pad);
+  assert.equal(pad.hasPointerCapture(7), false);
   const delivered = elements.get('deliveries').textContent;
-  pointer('pointerdown', .3, 'touch', 9);
+  pointer('pointerdown', .73, 'touch', 9, 80, pad);
+  pointer('pointermove', .73, 'touch', 9, 118, pad);
+  for (let i = 0; i < 90; i++) frame();
+  assert.equal(transport.rate, 2, 'dragging right from touch down speeds up');
+  pointer('pointercancel', .73, 'touch', 9, 118, pad);
+  for (let i = 0; i < 90; i++) frame();
+  assert.equal(transport.rate, 1, 'cancelling a drag returns to cruise');
+  pointer('pointerdown', .73, 'touch', 9, 80, pad);
   win.dispatchEvent(new Event('blur'));
-  assert.equal(canvas.hasPointerCapture(9), false, 'pausing releases a captured touch');
+  assert.equal(pad.hasPointerCapture(9), false, 'pausing releases a captured touch');
   pointer('pointermove', .6); key('Space');
   assert.equal(elements.get('deliveries').textContent, delivered, 'paused pointer and Space input do not score');
   await click('resume');
 
+  pointer('pointerdown', .73, 'touch', 10, 80, pad);
   globalThis.innerWidth = 390; globalThis.innerHeight = 844;
   win.dispatchEvent(new Event('resize')); frame();
+  assert.equal(elements.get('rotate-device').open, true);
+  assert.equal(body.dataset.state, 'paused', 'portrait pauses an active flight');
+  assert.equal(pad.hasPointerCapture(10), false, 'rotating releases touch');
+  audio.advance(5);
+  key('Escape'); await click('resume'); frame();
+  assert.equal(transport.paused, true, 'portrait blocks resume');
+  assert(Math.abs(transport.time - (accent.time + .001)) < 1e-9, 'portrait freezes the playhead');
+  globalThis.innerWidth = 844; globalThis.innerHeight = 390;
+  win.dispatchEvent(new Event('resize')); frame();
+  assert.equal(elements.get('rotate-device').open, false);
+  assert.equal(transport.paused, true, 'landscape waits for an explicit resume');
+  await click('resume'); frame();
   await click('audio-button'); assert.equal(elements.get('audio-panel').hidden, false);
   assert.equal(transport.paused, false); await click('audio-close');
   assert.equal(elements.get('deliveries').textContent, delivered);
@@ -407,12 +440,12 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   seek(transport.duration + .001); frame();
   assert.equal(body.dataset.state, 'results');
   assert.equal(elements.get('final-score').textContent, session.score.toLocaleString());
-  assert.equal(elements.get('score-calculation').textContent, `${session.score.toLocaleString()} delivery score × ${session.speedBonus.toFixed(2)} speed bonus =`);
+  assert.equal(elements.get('score-calculation').textContent, `${session.score.toLocaleString()} × ${session.speedBonus.toFixed(2)} speed bonus`);
   const tallyTarget = session.finalScore;
   for (let i = 0; i < 80; i++) frame();
   assert.equal(elements.get('final-score').textContent, tallyTarget.toLocaleString());
-  assert.match(elements.get('result-stats').innerHTML, /melody notes/);
-  assert.match(elements.get('result-stats').innerHTML, /Hit precision: \d+% · Average flight speed: \d\.\d{2}×/);
+  assert.match(elements.get('result-stats').innerHTML, new RegExp(`<strong>${session.delivered}<small> / ${notes.length}</small>`));
+  assert.match(elements.get('result-stats').innerHTML, /Precision \d+% · Avg\. tempo \d\.\d{2}×/);
   await click('replay'); frame();
   assert.equal(body.dataset.state, 'takeoff'); assert.equal(transport.time, 0);
   assert.equal(body.dataset.flight, 'takeoff');
@@ -421,7 +454,7 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   assert.equal(elements.get('spirit-meter').getAttribute('aria-valuenow'), '0');
   assert.equal(transport.rate, 1);
   seek(transport.duration + .001); frame();
-  assert.match(elements.get('result-stats').innerHTML, /Hit precision: — · Average flight speed: 1\.00×/, 'misses contribute speed even when none are delivered');
+  assert.match(elements.get('result-stats').innerHTML, /Precision — · Avg\. tempo 1\.00×/, 'misses contribute speed even when none are delivered');
 
   // Exercise the real picker and all song-scoped state through the app entrypoint.
   const songPickerMarkup = body.insertedHtml.match(/<select id="song-select"[^>]*>([\s\S]*?)<\/select>/)[1];
@@ -597,8 +630,8 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   await click('resume'); assert.equal(body.dataset.state, 'travelling');
   seek(transport.duration + .01); frame();
   assert.equal(body.dataset.state, 'results');
-  assert.match(elements.get('result-eyebrow').textContent, /12 \/ 12 VISITED/);
-  assert.equal((elements.get('world-summary').innerHTML.match(/Visited ·/g) ?? []).length, 12);
+  assert.equal(elements.get('result-route').textContent, '12 / 12 visited');
+  assert.equal((elements.get('world-summary').innerHTML.match(/%<\/b>/g) ?? []).length, 12);
   assert.equal(saved.get(SCORE_STORAGE_KEY), carolBests, 'world records never overwrite carol records');
   assert.equal(saved.get('xmas-slay:instruments:jingle-bells'), instrumentPreference);
   assert.equal(JSON.parse(saved.get('xmas-slay:world-scores')).bests[world.key], session.finalScore);

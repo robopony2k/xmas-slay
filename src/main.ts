@@ -44,7 +44,7 @@ function escapeHtml(text: string): string {
 }
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 canvas.tabIndex = 0;
-canvas.setAttribute("aria-label", "Move the mouse or drag to steer the lead reindeer. Forward speeds up, backward slows down. W/S or Up/Down snap to a melody lane on release. All notes collect automatically; gold notes earn double points. Escape pauses.");
+canvas.setAttribute("aria-label", "Move the mouse or drag the steering pad to fly through notes. W/S or Up/Down change altitude. A/D or Left/Right change speed. Escape pauses.");
 const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("Your browser couldn't start the winter scene.");
 
@@ -52,62 +52,59 @@ document.body.insertAdjacentHTML("beforeend", `
 <main id="game-ui">
   <header class="topbar">
     <a class="wordmark" href="./" aria-label="Xmas Slay home"><span class="brand-star">✧</span> XMAS <b>SLAY</b></a>
-    <span class="chapter">A CHRISTMAS RHYTHM FLIGHT <span>—</span> VOL. 01</span>
     ${worldFlightMarkup(world)}
-    <div class="topbar-actions"><button id="scores-button" class="quiet-button">Scores</button><button id="pause" class="quiet-button" disabled aria-label="Pause flight">Ⅱ <span>Pause</span></button></div>
+    <div class="topbar-actions"><button id="scores-button" class="quiet-button">Scores</button><button id="pause" class="quiet-button" aria-label="Pause flight">Ⅱ <span>Pause</span></button></div>
   </header>
   <section id="hud" class="hud" aria-label="Flight score" hidden>
-    <div class="score-block"><span class="eyebrow" id="score-difficulty">DELIVERY SCORE</span><strong id="score">0</strong><span id="deliveries">0 / ${level.notes.length} delivered</span><span id="speed-bonus">Projected speed bonus —</span></div>
+    <div class="score-block"><span class="eyebrow" id="score-difficulty">Score</span><strong id="score">0</strong><span id="deliveries">0 / ${level.notes.length} delivered</span><span id="speed-bonus"></span></div>
     <div class="spirit-block"><div class="spirit-label"><span>✧ XMAS SPIRIT</span><b id="multiplier">1×</b></div>
       <div id="spirit-meter" class="spirit-meter" role="meter" aria-label="Progress to next Xmas Spirit tier" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="spirit-fill"></i></div>
-      <span id="combo-copy">Find the melody. Keep the magic.</span>
+      <span id="combo-copy"></span>
     </div>
-    <div class="speed-block"><span class="eyebrow" id="flight-difficulty">FLIGHT TEMPO</span><strong id="speed">1.00<span>×</span></strong><span>← slower · faster →</span></div>
+    <div class="speed-block"><span class="eyebrow">Tempo</span><strong id="speed">1.00<span>×</span></strong></div>
   </section>
   <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
   <section id="overlay" class="overlay">
     <section id="home-card" class="intro-card home-card" aria-labelledby="home-title">
-      <span class="edition">ONE MAGICAL CHRISTMAS EVE</span><div class="ornament" aria-hidden="true">✧</div>
-      <h1 id="home-title">Make spirits<br><em>bright.</em></h1>
+      <h1 id="home-title">Xmas <em>Slay</em></h1>
       <nav class="home-choices" aria-label="Main menu">
-        <button id="single-open" class="menu-choice"><span aria-hidden="true">♫</span><span>Single Song<small>Pick a Christmas carol</small></span><span aria-hidden="true">→</span></button>
-        <button id="world-open" class="menu-choice"><span aria-hidden="true">✧</span><span>Christmas Eve<small>World Tour · 12 chapters</small></span><span aria-hidden="true">→</span></button>
+        <button id="single-open" class="menu-choice"><span aria-hidden="true">♫</span><span>Single Song</span><span aria-hidden="true">→</span></button>
+        <button id="world-open" class="menu-choice"><span aria-hidden="true">✧</span><span>Christmas Eve World Tour</span><span aria-hidden="true">→</span></button>
         <button id="home-scores" class="menu-choice"><span aria-hidden="true">☆</span><span>High Scores</span><span aria-hidden="true">→</span></button>
         <button id="help-open" class="menu-choice"><span aria-hidden="true">?</span><span>How to Play</span><span aria-hidden="true">→</span></button>
       </nav>
       ${developer ? '<button id="developer-open" class="text-button">Developer instruments</button>' : ''}
     </section>
     <div class="intro-card song-card" id="intro" hidden>
-      <span class="eyebrow">SINGLE SONG</span><h2>Choose your carol.</h2>
-      <div class="level-card"><span class="level-icon" aria-hidden="true">♫</span><div class="song-choice"><label class="eyebrow" for="song-select">CHRISTMAS CAROL</label><select id="song-select" aria-label="Choose a Christmas song">${carols.map(carol => `<option value="${carol.id}">${escapeHtml(carol.title)}</option>`).join("")}</select><span id="song-summary"></span></div><span id="song-number" class="level-number">01</span></div>
+      <h2>Choose a carol</h2>
+      <div class="level-card"><span class="level-icon" aria-hidden="true">♫</span><div class="song-choice"><select id="song-select" aria-label="Choose a Christmas song">${carols.map(carol => `<option value="${carol.id}">${escapeHtml(carol.title)}</option>`).join("")}</select><span id="song-summary"></span></div></div>
       ${developer ? '<button id="instruments-button" class="quiet-button instruments-button">Developer: review & instruments</button><p id="parts-summary" class="small-note"></p>' : ''}
       ${difficultyMarkup("song")}
       <p id="personal-summary" class="personal-summary"></p>
-      <button id="start" class="primary-button" disabled><span id="start-label">Loading the carol…</span><span aria-hidden="true">↗</span></button>
-      <p id="load-message" class="load-message" role="status">Warming up the sleigh.</p>
+      <button id="start" class="primary-button" disabled><span id="start-label">Loading…</span><span aria-hidden="true">↗</span></button>
+      <p id="load-message" class="load-message" role="status"></p>
       <button id="song-back" class="text-button">Back to Menu</button>
     </div>
     ${helpMarkup}
     <div id="pause-card" class="modal-card" hidden>
-      <span class="eyebrow">A MOMENT OF QUIET</span><h2>Christmas can wait.</h2><p id="pause-reason">Your flight is paused. Take your time.</p>
-      <button id="resume" class="primary-button">Continue the flight <span>→</span></button><button id="restart-paused" class="text-button">Start this carol again</button><button id="choose-song-paused" class="text-button">Choose another carol</button><button id="home-paused" class="text-button">Main Menu</button>
+      <h2 id="pause-title">Paused</h2><p id="pause-reason" role="status"></p>
+      <button id="resume" class="primary-button">Resume</button><button id="restart-paused" class="text-button">Restart</button><button id="choose-song-paused" class="text-button">Change carol</button><button id="home-paused" class="text-button">Main Menu</button>
     </div>
     <div id="results" class="modal-card results-card" hidden>
       <div class="results-heading">
-      <span id="result-eyebrow" class="eyebrow">THE CAROL IS COMPLETE</span><div class="ornament">✧</div><h2>Joy, delivered.</h2><p id="result-song">Jingle Bells</p>
+      <h2>Flight results</h2><p id="result-song">Jingle Bells</p><p id="result-route"></p>
       <p id="score-calculation" class="score-calculation"></p>
       <strong id="final-score" class="final-score">0</strong><span class="eyebrow">CHRISTMAS MAGIC</span>
       </div>
       <div id="result-stats" class="result-stats"></div>
-      <section id="world-summary" class="world-summary" hidden aria-label="World route results"></section>
-      <div class="results-actions"><p id="result-personal" class="personal-summary"></p><button id="share-score" class="quiet-button">Share score / Online top 10</button><button id="replay" class="primary-button">Fly this carol again <span>↗</span></button><button id="choose-song-results" class="text-button">Choose another carol</button><button id="home-results" class="text-button">Main Menu</button></div>
+      <section id="world-summary" class="world-summary" hidden aria-label="Chapter delivery rates"></section>
+      <div class="results-actions"><p id="result-personal" class="personal-summary"></p><button id="replay" class="primary-button">Replay carol</button><button id="share-score" class="quiet-button">Share score</button><button id="choose-song-results" class="text-button">Change carol</button><button id="home-results" class="text-button">Main Menu</button></div>
     </div>
   </section>
   ${worldMarkup(world)}
-  <div id="flight-controls" class="flight-controls" hidden><span>Move / drag to steer · forward = faster · back = slower</span></div>
+  <div id="touch-steering" class="touch-steering" aria-hidden="true" hidden>Drag to steer</div>
   <footer id="song-player" class="player">
-    <button id="player-toggle" class="player-toggle" disabled aria-label="Play carol">▶</button>
-    <div class="track-info"><span class="eyebrow">YOU ARE PLAYING</span><b><span id="track-title">Jingle Bells</span> <span>— lead + ensemble</span></b></div>
+    <strong id="track-title">Jingle Bells</strong>
     <span id="elapsed" class="time">0:00</span><div class="song-progress" role="progressbar" aria-label="Carol progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="song-progress-fill"></i></div><span id="duration" class="time">${timeLabel(level.duration)}</span>
     <button id="mute" class="quiet-button mute-button" aria-label="Mute all audio">♪</button><input id="volume" type="range" min="0" max="100" value="75" aria-label="Master volume" /><button id="audio-button" class="quiet-button audio-button" aria-controls="audio-panel" aria-expanded="false">Mix</button><button id="credits-button" class="credits-button" aria-label="Music credits">ⓘ</button>
   </footer>
@@ -116,7 +113,10 @@ document.body.insertAdjacentHTML("beforeend", `
   ${scoresMarkup}
   ${developer ? instrumentsMarkup(carols) : ""}
   ${creditsMarkup(carols)}
-</main>`);
+</main>
+<dialog id="rotate-device" aria-modal="true" aria-labelledby="rotate-title">
+  <div><span aria-hidden="true">✧</span><h2 id="rotate-title" tabindex="-1" autofocus>Rotate to landscape</h2></div>
+</dialog>`);
 
 const worldView = new WorldView(world);
 const elements = new Map<string, HTMLElement>();
@@ -126,6 +126,10 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 };
 const setText = (id: string, text: string) => { const el = $(id); if (el.textContent !== text) el.textContent = text; };
 const songProgress = document.querySelector<HTMLElement>(".song-progress")!;
+const touchSteering = $("touch-steering");
+const rotateDevice = $<HTMLDialogElement>("rotate-device");
+const portrait = window.matchMedia("(orientation: portrait)");
+let portraitBlocked = false;
 const motionPreference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 let hudClearance = 0;
 let hudLayoutDirty = true;
@@ -164,7 +168,9 @@ let status: Status = "loading";
 const keys = new Set<string>();
 let pointerHeight: number | null = null;
 let pointerHorizontal: number | null = null;
-let steeringPointer: number | null = null;
+let steeringPointer: { id: number; target: HTMLElement } | null = null;
+let touchStartX = 0;
+let touchLastY = 0;
 let last = performance.now();
 let feedbackUntil = 0;
 let busy = false;
@@ -199,30 +205,24 @@ function setStatus(next: Status): void {
   $("help-card").hidden = !browsing || menuPage !== "help";
   $("song-player").hidden = browsing && ["home", "help"].includes(menuPage);
   $("menu-utilities").hidden = !$("song-player").hidden;
-  $("pause").hidden = browsing;
+  $("pause").hidden = !running();
   $("scores-button").hidden = browsing || isWorld;
   $("world-flight").hidden = !isWorld || !inRun;
   if (!isWorld || !running()) $("world-transition").hidden = true;
   $("world-summary").hidden = !isWorld;
   $("share-score").hidden = isWorld;
   $("restart-paused").hidden = isWorld;
-  setText("choose-song-paused", isWorld ? "End world flight" : "Choose another carol");
-  setText("choose-song-results", isWorld ? "Return to the world map" : "Choose another carol");
-  setText("replay", isWorld ? "Fly the world again ↗" : "Fly this carol again ↗");
+  setText("choose-song-paused", isWorld ? "End world flight" : "Change carol");
+  setText("choose-song-results", isWorld ? "World map" : "Change carol");
+  setText("replay", isWorld ? "Replay world tour" : "Replay carol");
   $<HTMLButtonElement>("world-start").disabled = next !== "ready" && next !== "error";
   $("pause-card").hidden = !["paused", "starting"].includes(next);
   $("results").hidden = next !== "results";
   fitOverlay();
   $("hud").hidden = !inRun;
-  $("flight-controls").hidden = next !== "playing";
-  $<HTMLButtonElement>("pause").disabled = !["playing", "takeoff", "travelling", "paused"].includes(next);
-  $("pause").innerHTML = next === "paused" ? "▶ <span>Resume</span>" : "Ⅱ <span>Pause</span>";
-  $("pause").setAttribute("aria-label", next === "paused" ? "Resume flight" : "Pause flight");
-  $<HTMLButtonElement>("player-toggle").disabled = ["loading", "error", "starting"].includes(next);
-  $("player-toggle").textContent = running() ? "Ⅱ" : "▶";
-  $("player-toggle").setAttribute("aria-label", running() ? "Pause carol" : "Play carol");
-  $<HTMLButtonElement>("resume").disabled = next === "starting";
-  $("resume").textContent = next === "starting" ? "Starting the music…" : "Continue the flight →";
+  touchSteering.hidden = next !== "playing";
+  $("resume").hidden = next === "starting";
+  setText("pause-title", next === "starting" ? "Starting flight…" : "Paused");
   for (const prefix of ["song", "world"]) syncDifficultyButtons(prefix, difficulty, !["ready", "error"].includes(next));
   $<HTMLSelectElement>("song-select").disabled = !["ready", "error"].includes(next);
   if (developer) $<HTMLButtonElement>("instruments-button").disabled = !["ready", "error"].includes(next);
@@ -230,22 +230,21 @@ function setStatus(next: Status): void {
   $("choose-song-paused").hidden = next !== "paused";
   if (next !== "playing") {
     keys.clear(); pointerHeight = null; pointerHorizontal = null;
-    if (steeringPointer !== null && canvas.hasPointerCapture(steeringPointer)) canvas.releasePointerCapture(steeringPointer);
-    steeringPointer = null;
+    releaseSteering();
   }
 }
 
 async function load(): Promise<void> {
   const token = ++loadId;
   setStatus("loading"); $<HTMLButtonElement>("start").disabled = true;
-  $("start-label").textContent = "Loading the carol…";
-  $("world-load-message").textContent = "Preparing the world flight…";
+  $("start-label").textContent = "Loading…";
+  $("load-message").textContent = "";
+  $("world-load-message").textContent = "Loading…";
   try {
     await transport.load();
     if (token !== loadId) return;
     setStatus("ready"); $("start-label").textContent = "Take flight";
-    $("load-message").textContent = "Sound on. Christmas is waiting.";
-    $("world-load-message").textContent = "Depart the North Pole, then follow the night. Move or drag to steer; forward flies faster.";
+    $("world-load-message").textContent = "";
     $("world-start").innerHTML = "Begin world flight <span>↗</span>";
   } catch (error) {
     if (token !== loadId) return;
@@ -258,7 +257,7 @@ async function load(): Promise<void> {
 }
 
 async function start(restart = false): Promise<void> {
-  if (busy || !["song", "world"].includes(menuPage) || ["loading", "starting"].includes(status)) return;
+  if (portrait.matches || busy || !["song", "world"].includes(menuPage) || ["loading", "starting"].includes(status)) return;
   if (status === "error") { await load(); return; }
   busy = true;
   const token = ++runId;
@@ -273,20 +272,20 @@ async function start(restart = false): Promise<void> {
     $("spirit-meter").classList.remove("spirit-pop");
     $("feedback").textContent = "";
   }
-  setStatus("starting"); $("pause-reason").textContent = "Getting the carol ready.";
+  setStatus("starting"); $("pause-reason").textContent = "";
   try {
     await transport.play();
-    if (token === runId && document.visibilityState !== "hidden") {
-      setStatus(flightStatus()); canvas.focus({ preventScroll: true });
-    } else { transport.pause(); }
+    if (token !== runId) transport.pause();
+    else if (portrait.matches || document.hidden) pause();
+    else { setStatus(flightStatus()); canvas.focus({ preventScroll: true }); }
   } catch {
     if (token === runId) {
-      setStatus("paused"); $("pause-reason").textContent = "Your browser paused the music. Press Continue to try again.";
+      setStatus("paused"); $("pause-reason").textContent = "Audio couldn’t start. Try resuming.";
     }
   } finally { busy = false; }
 }
 
-function pause(reason = "Your flight is paused. Take your time."): void {
+function pause(reason = ""): void {
   if (!["playing", "takeoff", "travelling", "starting"].includes(status)) return;
   runId++; transport.pause(); setStatus("paused");
   $("pause-reason").textContent = reason; $("feedback").textContent = "";
@@ -327,22 +326,21 @@ function finish(): void {
   session.finish(); keys.clear(); transport.pause();
   if (isWorld) {
     worldScores.record(difficultyKey(world.key, session.difficulty.id), session.finalScore);
-    setText("result-personal", `World best: ${worldScores.best(difficultyKey(world.key, difficulty))!.toLocaleString()}${worldScores.persistent ? " · Saved in this browser" : " · This visit only"}`);
+    setText("result-personal", `World best: ${worldScores.best(difficultyKey(world.key, difficulty))!.toLocaleString()}${worldScores.persistent ? "" : " · This visit only"}`);
     $("world-summary").innerHTML = worldView.summary(session.resolved);
   } else scores.complete(level.challenge.key, session.finalScore);
-  setText("result-eyebrow", isWorld ? "WORLD ROUTE COMPLETE · 12 / 12 VISITED" : "THE CAROL IS COMPLETE");
+  setText("result-route", isWorld ? `${world.chapters.length} / ${world.chapters.length} visited` : "");
   resultTallyStart = performance.now();
   $("final-score").textContent = (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? session.finalScore : session.score).toLocaleString();
   $("final-score").setAttribute("aria-label", `${session.finalScore.toLocaleString()} Christmas Magic`);
-  setText("score-calculation", `${session.score.toLocaleString()} delivery score × ${session.speedBonus.toFixed(2)} speed bonus =`);
+  setText("score-calculation", `${session.score.toLocaleString()} × ${session.speedBonus.toFixed(2)} speed bonus`);
   $("result-stats").innerHTML = `
-    <div><strong>${session.delivered}<small> / ${level.notes.length}</small></strong><span>Presents delivered</span></div>
-    <div><strong>${Math.round(session.accuracy * 100)}<small>%</small></strong><span>Delivery accuracy</span></div>
-    <div><strong>${session.bestCombo}</strong><span>Best delivery streak</span></div>
-    <div><strong>${session.highestMultiplier}<small>×</small></strong><span>Peak Xmas Spirit</span></div>
-    <p>Hit precision: ${session.averagePrecision === null ? "—" : `${Math.round(session.averagePrecision * 100)}%`} · Average flight speed: ${session.averageApproachSpeed === null ? "—" : `${session.averageApproachSpeed.toFixed(2)}×`}</p>
-    <p>${session.perfect} perfect · ${session.good} good · ${session.roofs} roof hits · ${session.misses} misses</p>
-    <p>${[...session.resolved.values()].filter(r => r.note?.kind === "fly" && r.points > 0).length} melody notes · ${[...session.resolved.values()].filter(r => r.note?.kind === "accent" && r.points > 0).length} gold notes delivered</p>`;
+    <div><strong>${session.delivered}<small> / ${level.notes.length}</small></strong><span>Delivered</span></div>
+    <div><strong>${Math.round(session.accuracy * 100)}<small>%</small></strong><span>Accuracy</span></div>
+    <div><strong>${session.bestCombo}</strong><span>Best streak</span></div>
+    <div><strong>${session.highestMultiplier}<small>×</small></strong><span>Peak Spirit</span></div>
+    <p>Precision ${session.averagePrecision === null ? "—" : `${Math.round(session.averagePrecision * 100)}%`} · Avg. tempo ${session.averageApproachSpeed === null ? "—" : `${session.averageApproachSpeed.toFixed(2)}×`}</p>
+    <p>${session.perfect} perfect · ${session.good} good · ${session.roofs} roof hits · ${session.misses} missed</p>`;
   setStatus("results"); $("feedback").textContent = "";
 }
 
@@ -353,17 +351,14 @@ function refreshSong(): void {
     setText(`${prefix}-difficulty-summary`, `${profile.minRate}×–${profile.maxRate}× speed · ${Math.round(profile.zoneScale * 100)}% hit zones · up to ${(TUNING.speedBonusBase ** (profile.maxRate - 1)).toFixed(2)}× final score`);
   }
   setText("world-duration", `${timeLabel(world.level.duration / profile.cruiseRate)} at cruise`);
-  setText("score-difficulty", `${profile.label.toUpperCase()} \u00b7 DELIVERY SCORE`);
-  setText("flight-difficulty", `${profile.label.toUpperCase()} TEMPO`);
+  setText("score-difficulty", `${profile.label} score`);
   if (!isWorld) scores.refresh(level.id, level.challenge);
   else {
     const best = worldScores.best(difficultyKey(world.key, difficulty));
     setText("world-best", `World best: ${best === null ? "Your first journey awaits" : best.toLocaleString() + " Christmas Magic"}`);
   }
-  const index = String(carols.findIndex(song => song.id === level.id) + 1).padStart(2, "0");
   $<HTMLSelectElement>("song-select").value = level.id;
-  setText("song-number", index);
-  setText("song-summary", `${timeLabel(level.duration / profile.cruiseRate)} at cruise · ${level.notes.length} melody targets · ${Math.round(level.bpm)} BPM`);
+  setText("song-summary", `${timeLabel(level.duration / profile.cruiseRate)} at cruise · ${level.notes.length} notes`);
   setText("track-title", isWorld ? chapterAt(world, transport.time).song.title : level.title);
   setText("result-song", `${level.title} · ${profile.label}`);
   if (developer) setText("parts-summary", level.challenge.selection.tracks.length > 2
@@ -462,15 +457,14 @@ $("replay").addEventListener("click", () => void start(true));
 $("song-select").addEventListener("change", event => void chooseSong((event.target as HTMLSelectElement).value));
 $("choose-song-paused").addEventListener("click", () => void (isWorld ? chooseWorld() : chooseSong(level.id)));
 $("choose-song-results").addEventListener("click", () => void (isWorld ? chooseWorld() : chooseSong(level.id)));
-$("pause").addEventListener("click", () => running() ? pause() : void start());
-$("player-toggle").addEventListener("click", () => running() ? pause() : void start());
+$("pause").addEventListener("click", () => pause());
 for (const id of ["credits-button", "menu-credits"]) $(id).addEventListener("click", () => credits.show(isWorld ? chapterAt(world, transport.time).song : level, $(id)));
 transport.addEventListener("ended", finish);
-transport.addEventListener("interrupted", () => pause("Your browser suspended the sound. Press Continue to resume your flight."));
+transport.addEventListener("interrupted", () => pause("Audio was interrupted."));
 
 const flightKeys = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 window.addEventListener("keydown", (event) => {
-  if (event.defaultPrevented) return;
+  if (event.defaultPrevented || portrait.matches) return;
   const code = flightKey(event);
   if ($<HTMLDialogElement>("credits").open || $<HTMLDialogElement>("scores-dialog").open || (developer && $<HTMLDialogElement>("instruments-dialog").open)) return;
   if (audioPanel.open && code === "Escape") {
@@ -496,44 +490,96 @@ window.addEventListener("keydown", (event) => {
 });
 window.addEventListener("keyup", (event) => keys.delete(flightKey(event)));
 function steerPointer(event: PointerEvent): void {
-  // The canvas is fixed to the viewport. Client coordinates already use this
-  // coordinate space; querying layout on every pointer event can stall input.
-  if (innerHeight > 0) pointerHeight = event.clientY / innerHeight;
-  if (innerWidth > 0) pointerHorizontal = pointerTempo(event.clientX, innerWidth);
+  if (event.pointerType === "touch") {
+    // Small thumb movements span the flight range. Clamping each altitude
+    // change lets a player reverse immediately at the top or bottom.
+    const altitudePerPixel = (TUNING.flightBottom - TUNING.flightTop) / 64;
+    pointerHeight = Math.max(TUNING.flightTop, Math.min(TUNING.flightBottom,
+      (pointerHeight ?? flight.height) + (event.clientY - touchLastY) * altitudePerPixel));
+    touchLastY = event.clientY;
+    pointerHorizontal = Math.max(-1, Math.min(1, (event.clientX - touchStartX) / 38));
+  } else {
+    // The fixed canvas already shares the client coordinate space.
+    if (innerHeight > 0) pointerHeight = event.clientY / innerHeight;
+    if (innerWidth > 0) pointerHorizontal = pointerTempo(event.clientX, innerWidth);
+  }
   for (const code of flightKeys) keys.delete(code);
 }
-canvas.addEventListener("pointerdown", (event) => {
+function captureSteering(event: PointerEvent): void {
   if (status !== "playing" || event.button !== 0 || steeringPointer !== null) return;
+  const target = event.currentTarget as HTMLElement;
+  if ((event.pointerType === "touch") !== (target === touchSteering)) return;
   event.preventDefault(); canvas.focus({ preventScroll: true });
-  steeringPointer = event.pointerId; canvas.setPointerCapture(event.pointerId); steerPointer(event);
-});
-canvas.addEventListener("pointermove", (event) => {
-  if (status !== "playing") return;
-  if (steeringPointer !== null ? event.pointerId === steeringPointer : event.pointerType === "mouse") steerPointer(event);
-});
-function releasePointer(event: PointerEvent): void {
-  if (event.pointerId !== steeringPointer) return;
-  if (event.type === "pointerup" && status === "playing") steerPointer(event);
-  steeringPointer = null;
-  pointerHorizontal = null;
-  if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+  steeringPointer = { id: event.pointerId, target };
+  target.setPointerCapture(event.pointerId);
+  if (target === touchSteering) {
+    touchStartX = event.clientX;
+    touchLastY = event.clientY;
+    pointerHeight = flight.height;
+    touchSteering.dataset.active = "true";
+  }
+  steerPointer(event);
 }
-canvas.addEventListener("pointerup", releasePointer);
-canvas.addEventListener("pointercancel", releasePointer);
-canvas.addEventListener("lostpointercapture", releasePointer);
+function releaseSteering(): void {
+  const capture = steeringPointer;
+  steeringPointer = null;
+  if (!capture) return;
+  if (capture.target === touchSteering) delete touchSteering.dataset.active;
+  if (capture.target.hasPointerCapture(capture.id)) capture.target.releasePointerCapture(capture.id);
+}
+function releasePointer(event: PointerEvent): void {
+  if (event.pointerId !== steeringPointer?.id) return;
+  if (event.type === "pointerup" && status === "playing") steerPointer(event);
+  pointerHorizontal = null;
+  releaseSteering();
+}
+for (const target of [canvas, touchSteering]) {
+  target.addEventListener("pointerdown", captureSteering);
+  target.addEventListener("pointermove", event => {
+    if (status !== "playing") return;
+    if (steeringPointer ? event.pointerId === steeringPointer.id : target === canvas && event.pointerType === "mouse") steerPointer(event);
+  });
+  target.addEventListener("pointerup", releasePointer);
+  target.addEventListener("pointercancel", releasePointer);
+  target.addEventListener("lostpointercapture", releasePointer);
+}
 canvas.addEventListener("pointerleave", () => { if (steeringPointer === null) pointerHorizontal = null; });
 document.addEventListener("click", (event) => {
   if ((event.target as HTMLElement).closest("#audio-panel, #audio-button, #volume, #mute")) return;
   if (running() && (event.target as HTMLElement).closest("button")) canvas.focus({ preventScroll: true });
 });
-window.addEventListener("blur", () => pause("The window lost focus, so we paused your flight."));
-document.addEventListener("visibilitychange", () => { if (document.hidden) pause("Welcome back. Your flight is right where you left it."); });
+window.addEventListener("blur", () => pause("Window lost focus."));
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause("You switched away."); });
+
+function syncOrientation(): void {
+  if (portrait.matches === portraitBlocked) return;
+  portraitBlocked = portrait.matches;
+  if (portraitBlocked) {
+    pause();
+    guide.suspend();
+  }
+  if (typeof rotateDevice.showModal === "function") {
+    if (portraitBlocked) rotateDevice.showModal();
+    else rotateDevice.close();
+  } else {
+    // Older browsers may render the dialog element without a modal API.
+    $("game-ui").hidden = canvas.hidden = portraitBlocked;
+    rotateDevice.toggleAttribute("open", portraitBlocked);
+    if (portraitBlocked) $("rotate-title").focus({ preventScroll: true });
+  }
+  if (!portraitBlocked && status === "paused") $("resume").focus({ preventScroll: true });
+}
+rotateDevice.addEventListener("cancel", event => event.preventDefault());
+portrait.addEventListener?.("change", syncOrientation);
 
 function resize(): void {
+  syncOrientation();
   hudLayoutDirty = true;
   sceneNeedsRedraw = true;
-  pointerHeight = null;
-  pointerHorizontal = null;
+  if (steeringPointer?.target !== touchSteering) {
+    pointerHeight = null;
+    pointerHorizontal = null;
+  }
   const dpr = Math.min(2, devicePixelRatio || 1);
   canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
   ctx!.setTransform(dpr, 0, 0, dpr, 0, 0); scene.resize(innerWidth, innerHeight);
@@ -543,6 +589,7 @@ window.addEventListener("resize", resize); refreshSong(); resize();
 function render(now: number): void {
   const reducedMotion = motionPreference?.matches ?? false;
   const dt = Math.min(Math.max(0, (now - last) / 1000), 0.05); last = now;
+  if (portrait.matches) { requestAnimationFrame(render); return; }
   guide.frame(dt);
   transport.update();
   if (isWorld) {
@@ -599,7 +646,7 @@ function render(now: number): void {
   const travelling = journeyAt(level.journey, transport.time);
   setText("combo-copy", travelling ? travelling.kind === "return" ? "Home to the North Pole…"
     : travelling.kind === "departure" ? "Leaving the North Pole…" : `On to ${travelling.label}…` : spiritCopy);
-  setText("speed-bonus", session.averageApproachSpeed === null ? "Projected speed bonus —" : `Projected speed bonus ×${session.speedBonus.toFixed(2)}`);
+  setText("speed-bonus", session.averageApproachSpeed === null ? "" : `Speed bonus ×${session.speedBonus.toFixed(2)}`);
   if (status === "results") {
     setText("final-score", tallyScore(session.score, session.finalScore, now - resultTallyStart,
       reducedMotion).toLocaleString());

@@ -8,7 +8,7 @@ import type { Carol } from "./game/levels";
 import type { AudioMix } from "./game/audio-mix";
 
 export const helpMarkup = `<section id="help-card" class="intro-card help-card" hidden aria-labelledby="help-title">
-  <span class="eyebrow">HOW TO PLAY</span><h2 id="help-title"></h2>
+  <h2 id="help-title"></h2>
   <div class="help-stage"><canvas id="help-scene" width="1000" height="430" role="img" aria-describedby="help-caption" aria-label="Animated example using the game artwork"></canvas>
     <div id="help-readout" class="help-readout"></div><div class="help-meter" aria-hidden="true"><i id="help-fill"></i></div></div>
   <p id="help-caption" class="help-caption"></p><p id="help-keys" class="small-note"></p>

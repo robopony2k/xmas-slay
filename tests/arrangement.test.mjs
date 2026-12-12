@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { carols } from '../.artifacts/unit/src/game/levels.mjs';
 import { arrangeSong, challengeFor, challengeFromKey, sourceNotes, DEFAULT_SELECTION, InstrumentPreferences, defaultSelection, defaultChallenge } from '../.artifacts/unit/src/game/arrangement.mjs';
 import { PersonalScores, SCORE_STORAGE_KEY, SCORE_VERSION } from '../.artifacts/unit/src/game/personal-scores.mjs';
 import { Leaderboards, periods, boardKey } from '../.artifacts/unit/src/game/leaderboards.mjs';
+import { difficultyIds } from '../.artifacts/unit/src/game/difficulty.mjs';
 import { OrchestraCore } from '../.artifacts/unit/src/game/orchestra-core.mjs';
 import { GameScene } from '../.artifacts/unit/src/game/scene.mjs';
 import { GameSession } from '../.artifacts/unit/src/game/session.mjs';
@@ -106,12 +108,47 @@ test('leaderboard reads and submissions use only the completed setup on all five
   for(const period of periods){
     const call=submits.find(call=>call.url.includes(encodeURIComponent(boardKey(config,a.key,period))));
     assert(call);assert.deepEqual(JSON.parse(call.options.body),{score:12345});
+    const requestedKey = new URL(call.url).pathname.split('/')[3];
+    assert.match(requestedKey, /^[a-z0-9_.]+$/, 'submitted keys obey the live API character restrictions');
     assert.notEqual(boardKey(config,a.key,period),boardKey(config,b.key,period));
   }
   assert.equal(run.submitted.size,5);
   run.levelId=a.key; run.score=12345;
   const before=calls.length;await online.submit(run,'Flyer');
   assert.equal(calls.slice(before).filter(call=>call.url.endsWith('/submit')).length,0,'retry cannot resubmit completed boards');
+});
+
+test('all released board keys are valid and distinct without changing local challenge identities', () => {
+  const config = { boardPrefix: 'xmas-slay-v1' }, keys = new Set();
+  for (const song of carols) for (const difficulty of difficultyIds) {
+    const challenge = challengeFor(song, defaultSelection(song), difficulty);
+    assert.equal(challengeFromKey(carols, challenge.key).key, challenge.key);
+    for (const period of periods) {
+      const key = boardKey(config, challenge.key, period);
+      assert.match(key, /^[a-z0-9_.]+$/);
+      assert(key.startsWith('xmas_slay_v1_'));
+      assert(!keys.has(key), `${song.id} ${difficulty} ${period} must have its own board`);
+      keys.add(key);
+    }
+  }
+  assert.equal(keys.size, carols.length * difficultyIds.length * periods.length);
+  assert.equal(boardKey(config, 'jingle-bells-v3', 'all-time'), 'xmas_slay_v1_jingle_bells_v3_all_time');
+  assert.throws(() => boardKey(config, 'Invalid ID', 'today'), /Leaderboard keys require/);
+});
+
+test('game rankings accept the captured empty-board response without accepting an invalid list', async () => {
+  const empty = JSON.parse(await readFile(new URL('./fixtures/lootlocker-empty-leaderboard.json', import.meta.url), 'utf8'));
+  const config = { gameKey: 'test', gameVersion: '1', developmentMode: true, boardPrefix: 'test' };
+  const challenge = challengeFor(carols[0], defaultSelection(carols[0]));
+  let payload = empty;
+  const request = async url => ({ ok: true, json: async () => url.includes('/session/')
+    ? { session_token: 'token', player_identifier: 'guest' } : payload });
+  const online = new Leaderboards(config, request, storage());
+  assert.deepEqual(await online.top(challenge.key, 'today'), []);
+  payload = { items: [{ rank: 1, score: 500, player: { name: 'Flyer' } }], pagination: { total: 1 } };
+  assert.deepEqual(await online.top(challenge.key, 'today'), [{ rank: 1, score: 500, name: 'Flyer' }]);
+  payload = { items: null, pagination: { total: 1 } };
+  await assert.rejects(online.top(challenge.key, 'today'), /invalid list/);
 });
 
 test('missed selected piano stays silent while unselected parts and drums continue',()=>{

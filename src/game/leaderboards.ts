@@ -1,6 +1,7 @@
 import { browserStorage, validScore } from "./personal-scores";
 import { defaultChallenge } from "./arrangement";
 import { carols } from "./levels";
+import { leaderboardItems } from "./leaderboard-response";
 
 export const periods = ["today", "week", "month", "year", "all-time"] as const;
 export type Period = typeof periods[number];
@@ -20,7 +21,11 @@ export function periodStamp(period: Period, time: number): string {
 }
 
 export function boardKey(config: LeaderboardConfig, levelId: string, period: Period): string {
-  return `${config.boardPrefix}-${levelId}-${period}`;
+  // LootLocker accepts only a-z, digits, underscores and periods. Keep the
+  // existing local challenge IDs intact; encode only the hosted board key.
+  const key = `${config.boardPrefix}-${levelId}-${period}`.replaceAll("-", "_");
+  if (!/^[a-z0-9_.]+$/.test(key)) throw new Error("Leaderboard keys require lowercase letters, digits, underscores or periods.");
+  return key;
 }
 
 class ApiError extends Error {
@@ -82,8 +87,7 @@ export class Leaderboards {
 
   async top(levelId: string, period: Period): Promise<LeaderboardEntry[]> {
     const result = await this.authenticated(`/leaderboards/${encodeURIComponent(boardKey(this.config, levelId, period))}/list?count=10`, "GET");
-    if (!Array.isArray(result.items)) throw new Error("The leaderboard returned an invalid list.");
-    return result.items.slice(0, 10).filter((item: any) => validScore(item.score) && Number.isSafeInteger(item.rank) && item.rank > 0)
+    return leaderboardItems(result).slice(0, 10).filter((item: any) => validScore(item.score) && Number.isSafeInteger(item.rank) && item.rank > 0)
       .map((item: any) => ({ rank: item.rank, score: item.score, name: typeof item.player?.name === "string" && item.player.name.trim() ? item.player.name.slice(0, 100) : "Guest flyer" }));
   }
 

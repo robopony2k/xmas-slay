@@ -72,7 +72,10 @@ always use the released per-song defaults, ignoring saved developer choices.
 Custom setups retain local bests, but only runs matching the bundled defaults
 can submit online scores. Local developer defaults cannot change eligibility.
 The [developer instrument guide](docs/INSTRUMENT_SETUPS.md) covers editing and
-exporting defaults. Online boards are not configured yet.
+exporting defaults. Development guest login is configured; online boards still
+need provisioning. Follow the
+[LootLocker setup guide](docs/LOOTLOCKER_SETUP.md) to connect the Game API key,
+generate matching boards and test submissions before publishing.
 
 ## Difficulty
 
@@ -104,7 +107,8 @@ multipliers are approximately 1.41x, 4x, 8x and 16x respectively.
 
 | Control | Action |
 | --- | --- |
-| Move mouse / drag on the sky | Steer the lead reindeer; forward speeds up, back slows down |
+| Move the mouse | Steer the lead reindeer; right speeds up, left slows down |
+| Drag the lower-left steering pad | Steer with a thumb away from incoming notes |
 | W/S or Up/Down | Fly up/down; release to settle onto the nearest melody lane |
 | A/D or Left/Right | Slow down / speed up within the selected difficulty |
 | Space (ready screen) | Start the flight |
@@ -125,14 +129,16 @@ Pausing or an audio interruption freezes travel too. Restarting repeats takeoff.
 Open `/xmas-slay/docs/journey-preview.html` for a silent, seekable study of every
 departure, regional transition and homeward landing at desktop and phone sizes.
 
-The lead reindeer and its halo follow the mouse or finger within the playable
+The lead reindeer and its halo follow the mouse within the playable
 sky. Up/down sets altitude; moving forward/right of the cruise position increases
 tempo smoothly toward the selected maximum; moving backward/left slows it toward
 the selected minimum. Neutral steering returns to that mode’s cruise speed. The
 lead and halo stay visible at the left edge while Santa's sleigh trails off-screen.
-Touch anywhere in the sky and drag;
-lift your finger to hold altitude and ease back to cruise. Moving the mouse out
-of the sky also returns to cruise. Keyboard
+On touchscreens, drag up or down on the lower-left pad to change altitude and
+drag right or left from where you touched to change tempo. Lift your thumb to
+hold altitude and ease back to cruise. Moving the mouse out of the sky also
+returns to cruise. The game runs in landscape. Rotating to portrait pauses a
+flight until you turn back and resume. Keyboard
 flight gently settles onto the nearest pitch used by the carol when you release
 the vertical keys, then holds that lane. It does not follow upcoming notes for you.
 Switch between pointer and keyboard by moving the pointer or pressing a direction key.
@@ -443,6 +449,7 @@ the publisher website's scripts, fonts or navigation. Regenerate it with
 `node scripts/build-licenses.mjs` if its retained source changes.
 
 `scripts/review-menu.mjs` checks the production preview on port 4173 against a
-disposable headless Chrome instance on debugging port 9334. It checks desktop,
-portrait and short landscape layouts, guide audio, credits links, and developer
-access, saving screenshots and a report to `.artifacts/menu-review/`.
+disposable headless Chrome instance on debugging port 9334. It checks desktop
+and short landscape layouts, the portrait pause, touch steering, guide audio,
+credits links, and developer access. It saves screenshots and a report to
+`.artifacts/menu-review/`.
