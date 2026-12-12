@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 const origin = 'http://127.0.0.1:4173/xmas-slay/';
-const target = await (await fetch('http://127.0.0.1:9334/json/new?about:blank', { method: 'PUT' })).json();
+const debugOrigin = process.env.REVIEW_DEBUG_ORIGIN ?? 'http://127.0.0.1:9334';
+const target = await (await fetch(`${debugOrigin}/json/new?about:blank`, { method: 'PUT' })).json();
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(resolve => ws.addEventListener('open', resolve, { once: true }));
 let sequence = 0;

@@ -212,7 +212,12 @@ is the default, with 208 melody targets and a 2:01 route.
 
 A locally bundled GeneralUser GS SoundFont and SpessaSynth's audio engine supply
 real GM instruments. The approximately 32 MB bank loads once; changing songs
-reuses the same context, engine, and bank. The **Mix** button beside the master
+reuses the same context, engine, and bank. Verified bank bytes also persist in
+browser Cache Storage, so later visits can reuse them without a download.
+Blocked storage or quota limits fall back to normal loading. Bank changes need
+an updated byte count and SHA-256 in `src/config/audio-bank.json`; the release
+build checks this metadata against the original bank before publishing.
+The **Mix** button beside the master
 volume opens a live audio mixer, including on phones. Player notes,
 accompaniment (including bass), drums, and count-in each have their own level
 and mute; master controls the whole ensemble. Defaults are Master 75%, Player
@@ -307,6 +312,9 @@ the carol from the pause or results screen. Seeking during a run is disabled.
 
 ## Development and checks
 
+See the [performance and security review](docs/PERFORMANCE_SECURITY.md) for the
+current dependency, caching, rendering and browser-validation details.
+
 ```sh
 npm ci
 npm test
@@ -370,7 +378,7 @@ These sources are not played during the current game. Keyboard, mouse, touch,
 steering, collection, scoring, and scenery remain in their existing modules.
 
 ## Getting started
-1. Install Node.js 18+ (see instructions below).
+1. Install Node.js 24 LTS (24.12 or newer) (see instructions below).
 2. From the project folder (the directory containing `package.json`), install dependencies:
    ```bash
    npm install
@@ -381,16 +389,36 @@ steering, collection, scoring, and scenery remain in their existing modules.
    ```
 4. Open the printed `http://localhost:...` URL in your browser.
 
-### How to install Node.js 18+
+### How to install Node.js 24 LTS (24.12 or newer)
 - **Windows (recommended):**
-  1. Download the latest 18.x LTS installer from [nodejs.org](https://nodejs.org/en/download/prebuilt-installer).
+  1. Download the latest 24.x LTS installer from [nodejs.org](https://nodejs.org/en/download/prebuilt-installer).
   2. Run the installer and keep the default options (it adds `node`/`npm` to your PATH).
   3. Restart any open terminals so they pick up the new PATH entries.
 - **macOS & Linux (recommended):**
   1. Install `nvm` (Node Version Manager) by following the official instructions for your shell: <https://github.com/nvm-sh/nvm#installing-and-updating>.
-  2. After installing `nvm`, run `nvm install 18` to install Node.js 18 and `nvm use 18` to activate it.
-  3. Confirm the version with `node -v` (it should print something like `v18.x.x`).
+  2. After installing `nvm`, run `nvm install 24` to install Node.js 24 and `nvm use 24` to activate it.
+  3. Confirm the version with `node -v` (it should print something like `v24.x.x`).
 - **Direct downloads:** If you prefer not to use `nvm`, download platform-specific installers or binaries from <https://nodejs.org/en/download> and ensure `node` and `npm` are on your PATH.
+
+## GitHub Pages deployment
+
+In the repository's **Settings → Pages → Build and deployment**, set **Source**
+to **GitHub Actions**. Push the changes to `main`, including the deletion of
+`.github/workflows/jekyll-gh-pages.yml` and `.github/workflows/webpack.yml`.
+Only **Deploy to GitHub Pages** (`.github/workflows/deploy.yml`) should publish
+the site: it installs dependencies, runs the checks, builds with Vite, and
+uploads `dist/`. A Jekyll or branch-root deployment serves the development HTML
+and leaves the screen black with 404s for `src/main.ts`, `style.css` and `world.css`.
+
+Wait for that workflow's deployment to succeed, then open
+**https://robopony2k.github.io/xmas-slay/**. The `/xmas-slay/` base in
+`vite.config.ts` matches this repository URL. Do not upload the source
+`index.html` by itself; Vite generates the deployable one in `dist/index.html`.
+The release check verifies its compiled JavaScript and CSS links exist under
+`/xmas-slay/assets/`.
+
+To check the production build locally, run `npm run build`, then
+`npm run preview` and open **http://localhost:4173/xmas-slay/**.
 
 ## Troubleshooting
 - **CORS error when loading `main.js`**: Make sure you are visiting the local dev server URL (e.g., `http://localhost:5173`) instead of opening `index.html` via `file://`. Browsers block file-based script requests.

@@ -57,12 +57,15 @@ export class GameScene {
   private tinySanta!: SantaSleighLayer;
   private readonly spiritCheer = new SpiritCheer();
   private spiritLowDetail = false;
+  private readonly noteIndices = new Map<Note, number>();
+  private readonly houseShapes = new Map<string, ReturnType<typeof cottageShape>>();
 
   /** Explicit source-time border and outgoing region also make seeks reproducible. */
   setRegion(region: Scenery | null, transition?: { start: number; from: Scenery | null }): void {
     if (transition) this.landmarkTransition = transition;
     if (this.region === region) return;
     this.region = region;
+    this.houseShapes.clear();
     this.landmarkTransition = transition ?? null;
     this.vegetation.setProfile(vegetationFor(region));
     this.treePalettes = vegetationPalettes(region);
@@ -72,9 +75,11 @@ export class GameScene {
     readonly flight = new FlightController(new MelodyMap(level.notes)),
     private readonly houseRegion?: (note: Note) => Scenery | null) {
     this.vegetation = new Vegetation(level.seed);
+    level.notes.forEach((note, index) => this.noteIndices.set(note, index));
   }
 
   resize(width: number, height: number): void {
+    this.houseShapes.clear();
     for (const flake of this.noteFlakes) {
       flake.drift.vx *= width / this.w; flake.drift.vy *= height / this.h;
     }
@@ -193,7 +198,7 @@ export class GameScene {
       startX: 0, startY: 0, released: false, landed: false });
     if (result.note && this.isSuccess(result)) {
       const accent = result.note.kind === "accent";
-      const random = mulberry32(this.level.seed + this.level.notes.indexOf(result.note) * 997);
+      const random = mulberry32(this.level.seed + (this.noteIndices.get(result.note) ?? -1) * 997);
       const count = accent ? 56 : 22;
       // Collecting any voice clears the whole chord, so every drawn head gets a burst.
       for (const height of this.flight.melody.heights(result.note)) {
@@ -301,7 +306,8 @@ export class GameScene {
     this.drawLandmarkBackground(ctx, songTime);
     this.drawLandscape(ctx);
     this.drawVillage(ctx);
-    for (const note of this.visibleNotes(songTime)) this.drawHouse(ctx, note, session, songTime);
+    const nextTarget = this.nextTarget(session, songTime);
+    for (const note of this.visibleNotes(songTime)) this.drawHouse(ctx, note, session, songTime, nextTarget);
     // Snow covers the foundations along the same profile used to place them.
     this.drawGround(ctx);
     const departure = this.level.journey ? 0 : departureOpacity(songTime);
@@ -352,7 +358,8 @@ export class GameScene {
       this.drawClouds(ctx);
       this.drawLandmarkBackground(ctx, time);
       this.drawLandscape(ctx); this.drawVillage(ctx);
-      for (const note of this.visibleNotes(time)) this.drawHouse(ctx, note, session, time);
+      const nextTarget = this.nextTarget(session, time);
+      for (const note of this.visibleNotes(time)) this.drawHouse(ctx, note, session, time, nextTarget);
       this.drawGround(ctx);
     }
     ctx.restore();
@@ -364,15 +371,47 @@ export class GameScene {
   }
 
   private visibleNotes(time: number): readonly Note[] {
-    return this.level.notes.filter((n) => {
+    return this.notesInView(time, -200, this.w + 200, this.dropLine, TUNING.flightTime).filter((n) => {
       const x = this.dropLine + (routePosition(n.time + TUNING.flightTime) - routePosition(time)) * this.units;
       return x > -200 && x < this.w + 200;
     });
   }
+  /** Search projected positions directly, including the nonlinear ground run. */
+  private noteBound(time: number, edge: number, origin: number, delay = 0, afterEdge = false): number {
+    const notes = this.level.notes, scroll = routePosition(time);
+    let low = 0, high = notes.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      const x = origin + (routePosition(notes[middle].time + delay) - scroll) * this.units;
+      if (x < edge || afterEdge && x === edge) low = middle + 1; else high = middle;
+    }
+    return low;
+  }
+  private notesInView(time: number, left: number, right: number, origin: number, delay = 0): readonly Note[] {
+    return this.level.notes.slice(this.noteBound(time, left, origin, delay), this.noteBound(time, right, origin, delay, true));
+  }
+  private nextTarget(session: GameSession, time: number): Note | null {
+    const notes = session.level.notes, encounter = this.encounterTime(time);
+    let low = 0, high = notes.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (notes[middle].time + session.difficulty.roof < encounter) low = middle + 1; else high = middle;
+    }
+    for (let i = low; i < notes.length; i++) if (!session.resolved.has(notes[i].id)) return notes[i];
+    return null;
+  }
+  private cachedHouse(key: string, seed: number, scale: number, houses?: Parameters<typeof cottageShape>[2]) {
+    let shape = this.houseShapes.get(key);
+    if (shape) this.houseShapes.delete(key);
+    else shape = cottageShape(seed, scale, houses);
+    this.houseShapes.set(key, shape);
+    if (this.houseShapes.size > 256) this.houseShapes.delete(this.houseShapes.keys().next().value!);
+    return shape;
+  }
   private house(note: Note, time: number) {
-    const index = this.level.notes.indexOf(note);
+    const index = this.noteIndices.get(note) ?? -1;
     const region = this.houseRegion ? this.houseRegion(note) : this.region;
-    const shape = cottageShape(this.level.seed + index * 71, this.houseScale, region?.houses);
+    const shape = this.cachedHouse(`note/${index}`, this.level.seed + index * 71, this.houseScale, region?.houses);
     const worldX = this.dropLine + routePosition(note.time + TUNING.flightTime) * this.units;
     const ground = cottageBase(worldX, shape, (x) => this.groundY(x));
     const x = worldX - routePosition(time) * this.units;
@@ -397,7 +436,7 @@ export class GameScene {
       const random = mulberry32(this.level.seed + i * 91);
       if (random() < 0.18) continue;
       const worldX = i * spacing + random() * spacing * 0.3;
-      const shape = cottageShape(this.level.seed + i * 71, this.houseScale * 0.46, this.region?.houses);
+      const shape = this.cachedHouse(`village/${i}`, this.level.seed + i * 71, this.houseScale * 0.46, this.region?.houses);
       const ground = cottageBase(worldX, shape, (x) => this.villageGroundY(x));
       ctx.save(); ctx.translate(worldX - offset, ground);
       drawCottage(ctx, shape, i, false, false, true, this.region?.snow, this.elapsed); ctx.restore();
@@ -407,13 +446,13 @@ export class GameScene {
     ctx.lineTo(this.w, this.h); ctx.closePath(); ctx.fill();
   }
 
-  private drawHouse(ctx: CanvasRenderingContext2D, note: Note, session: GameSession, time: number): void {
+  private drawHouse(ctx: CanvasRenderingContext2D, note: Note, session: GameSession, time: number,
+    nextTarget: Note | null = this.nextTarget(session, time)): void {
     const b = this.house(note, time);
     if (b.x < -120 || b.x > this.w + 120) return;
     const result = session.resolved.get(note.id);
     const delivered = result && this.isSuccess(result) && time >= Math.max(result.time + 0.2, note.time + TUNING.flightTime);
-    const next = session.level.notes.find((n) => !session.resolved.has(n.id) && n.time + session.difficulty.roof >= this.encounterTime(time));
-    const active = next?.id === note.id;
+    const active = nextTarget?.id === note.id;
     ctx.save();
     ctx.save(); ctx.translate(b.x, b.ground);
     drawCottage(ctx, b, b.index, !!delivered, active, false, b.snow, this.elapsed); ctx.restore();
@@ -495,7 +534,10 @@ export class GameScene {
   /** Preview the nearest unseen group using real seconds until its first pixels enter. */
   private upcomingNote(session: GameSession, time: number) {
     const edge = this.w + 14;
-    const note = this.level.notes.find(n => !session.resolved.has(n.id) && this.noteX(n, time) > edge);
+    const notes = this.level.notes;
+    const start = this.noteBound(time, edge, flightLayout(this.w).cruise, 0, true);
+    let note: Note | undefined;
+    for (let i = start; i < notes.length; i++) if (!session.resolved.has(notes[i].id)) { note = notes[i]; break; }
     if (!note) return null;
     const entryTime = routeTime(routePosition(note.time) - (edge - flightLayout(this.w).cruise) / this.units);
     const seconds = (entryTime - time) / this.playbackRate;
@@ -525,7 +567,7 @@ export class GameScene {
     const staves = this.level.fixedNotation ? melody.staves : currentStaves(melody.notationNotes(), time);
     // Notes and cottages use the same world projection, independent of the lead.
     // A failed judgment does not remove its note: it keeps travelling offscreen.
-    const visible = this.level.notes.filter((n) => {
+    const visible = this.notesInView(time, -40, this.w + 40, flightLayout(this.w).cruise).filter((n) => {
       const result = session.resolved.get(n.id);
       const x = this.noteX(n, time);
       return !(result && this.isSuccess(result)) && x >= -40 && x <= this.w + 40;

@@ -3,14 +3,16 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 const origin = 'http://127.0.0.1:4173/xmas-slay/';
-const target = await (await fetch('http://127.0.0.1:9334/json/new?about:blank', { method: 'PUT' })).json();
+const debugOrigin = process.env.REVIEW_DEBUG_ORIGIN ?? 'http://127.0.0.1:9334';
+const target = await (await fetch(`${debugOrigin}/json/new?about:blank`, { method: 'PUT' })).json();
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(resolve => ws.addEventListener('open', resolve, { once: true }));
 let sequence = 0;
-const pending = new Map(), errors = [];
+const pending = new Map(), errors = [], leaderboardRequests = [];
 ws.addEventListener('message', event => {
   const message = JSON.parse(event.data);
   if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails);
+  if (message.method === 'Network.requestWillBeSent' && message.params.request.url.includes('api.lootlocker.io')) leaderboardRequests.push(message.params.request.url);
   if (!message.id) return;
   const { resolve, reject } = pending.get(message.id); pending.delete(message.id);
   message.error ? reject(message.error) : resolve(message.result);
@@ -60,7 +62,7 @@ async function inspect(label, id) {
   }
 }
 try {
-  await call('Page.enable'); await call('Runtime.enable');
+  await call('Page.enable'); await call('Runtime.enable'); await call('Network.enable');
   await navigate();
   assert.equal(await evaluate('document.getElementById("instruments-dialog") === null'), true);
   for (const [width, height] of [[1366,768],[1024,600],[390,844],[320,480],[844,390],[568,320],[280,320],[240,240]]) {
@@ -112,6 +114,7 @@ try {
   await click('developer-open');
   assert.equal(await evaluate('document.getElementById("instruments-dialog").open'), true);
   assert.deepEqual(errors, []);
+  assert.deepEqual(leaderboardRequests, [], 'The offline release must not contact the leaderboard service');
   await writeFile('.artifacts/menu-review/report.json', JSON.stringify(report, null, 2));
   console.log(`${report.length} layout checks passed; audio, credits links, world navigation and developer tools verified.`);
 } finally { await call('Page.close'); ws.close(); }

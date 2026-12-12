@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { OrchestraCore } from '../.artifacts/unit/src/game/orchestra-core.mjs';
 
 class Param {
@@ -83,7 +84,7 @@ export function installAudio(t) {
   globalThis.AudioWorkletNode = FakeWorkletNode;
   t.mock.method(globalThis,'fetch',async url => {
     assert.match(String(url), /audio\/GeneralUser-GS\.sf2$/);
-    return {ok:true,arrayBuffer:async () => new ArrayBuffer(0)};
+    return {ok:true,arrayBuffer:async () => new Uint8Array(readFileSync(new URL('../public/audio/GeneralUser-GS.sf2', import.meta.url))).buffer};
   });
   const intervals = new Map(); let id = 0;
   t.mock.method(globalThis, 'setInterval', callback => { intervals.set(++id, callback); return id; });

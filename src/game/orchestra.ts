@@ -3,14 +3,12 @@ import { MUSIC, bellTone } from "./instrument";
 import type { MidiPerformance } from "./rhythm";
 import type { Delivery } from "./types";
 import { normalizeMix, type AudioMix } from "./audio-mix";
+import bankMetadata from "../config/audio-bank.json";
+import { AudioBank } from "./audio-bank";
 
-let bankPromise: Promise<ArrayBuffer> | null = null;
+const bank = new AudioBank(`${import.meta.env.BASE_URL}${bankMetadata.file}`, bankMetadata);
 export function preloadOrchestra(): Promise<ArrayBuffer> {
-  if (!bankPromise) bankPromise = fetch(`${import.meta.env.BASE_URL}audio/GeneralUser-GS.sf2`).then(async response => {
-    if (!response.ok) throw new Error("The instrument bank could not be loaded. Please retry.");
-    return response.arrayBuffer();
-  }).catch(error => { bankPromise = null; throw error; });
-  return bankPromise;
+  return bank.load();
 }
 
 /** One worklet/GM bank per AudioContext; song switches reuse both. */

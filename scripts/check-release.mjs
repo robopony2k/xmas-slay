@@ -2,6 +2,22 @@ import assert from 'node:assert/strict';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 const root = resolve('dist');
+// Pages serves static files: the entry must reference Vite's built bundles,
+// under the repository path, rather than the development /src entry points.
+const entry = await readFile(resolve(root, 'index.html'), 'utf8');
+const pageBase = '/xmas-slay/';
+const entryAssets = [];
+for (const [tag] of entry.matchAll(/<(?:script|link)\b[^>]*>/gi)) {
+  const href = /\b(?:src|href)\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+  if (!href || /^(?:data:|https?:|\/\/)/i.test(href)) continue;
+  assert(href.startsWith(pageBase + 'assets/'), `Entry asset must use the Pages bundle path: ${href}`);
+  const path = href.slice(pageBase.length).split(/[?#]/)[0];
+  assert(!/\.tsx?$/.test(path), `Uncompiled TypeScript in release entry: ${href}`);
+  assert((await stat(resolve(root, path))).isFile(), `Missing entry asset: ${href}`);
+  entryAssets.push(path);
+}
+assert(entryAssets.some(path => path.endsWith('.js')), 'Release entry has no compiled JavaScript');
+assert(entryAssets.some(path => path.endsWith('.css')), 'Release entry has no bundled CSS');
 async function files(dir) {
   return (await Promise.all((await readdir(dir, { withFileTypes: true })).map(async item =>
     item.isDirectory() ? files(resolve(dir, item.name)) : [resolve(dir, item.name)]))).flat();

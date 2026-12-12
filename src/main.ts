@@ -1,4 +1,5 @@
 import { GameScene } from "./game/scene";
+import { setAttribute, setWidth, setDataset } from "./ui-update";
 import { GameSession } from "./game/session";
 import { MusicTransport } from "./game/transport";
 import { carols } from "./game/levels";
@@ -124,6 +125,15 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   return elements.get(id) as T;
 };
 const setText = (id: string, text: string) => { const el = $(id); if (el.textContent !== text) el.textContent = text; };
+const songProgress = document.querySelector<HTMLElement>(".song-progress")!;
+const motionPreference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+let hudClearance = 0;
+let hudLayoutDirty = true;
+motionPreference?.addEventListener?.("change", () => { hudLayoutDirty = true; });
+if (typeof ResizeObserver !== "undefined") {
+  const hudObserver = new ResizeObserver(() => { hudLayoutDirty = true; });
+  hudObserver.observe($("hud"));
+}
 // Responsive layouts do most of the work. Fit the whole card as a final fallback
 // for unusually small windows, browser zoom, or longer loading/error messages.
 function fitOverlay(): void {
@@ -172,6 +182,7 @@ if (developer) new InstrumentPanel(carols, () => ({ song: carols.find(song => so
   (selection, song) => chooseSong(song.id, selection), () => transport.mix);
 
 function setStatus(next: Status): void {
+  hudLayoutDirty = true;
   status = next;
   document.body.dataset.state = next;
   document.body.dataset.mode = isWorld ? "world" : "carol";
@@ -516,6 +527,7 @@ window.addEventListener("blur", () => pause("The window lost focus, so we paused
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause("Welcome back. Your flight is right where you left it."); });
 
 function resize(): void {
+  hudLayoutDirty = true;
   pointerHeight = null;
   pointerHorizontal = null;
   const dpr = Math.min(2, devicePixelRatio || 1);
@@ -525,6 +537,7 @@ function resize(): void {
 window.addEventListener("resize", resize); refreshSong(); resize();
 
 function render(now: number): void {
+  const reducedMotion = motionPreference?.matches ?? false;
   const dt = Math.min(Math.max(0, (now - last) / 1000), 0.05); last = now;
   guide.frame(dt);
   transport.update();
@@ -539,7 +552,7 @@ function render(now: number): void {
       const approach = level.journey.legs.find(leg => leg.kind !== "return" && leg.start === chapter.start);
       songTitle = new SongTitle(chapter.song.title, chapter.song.seed, songTitleStart(approach));
     }
-    worldView.update(transport.time, running(), window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+    worldView.update(transport.time, running(), reducedMotion);
   }
   const active = running();
   let collected: Delivery[] = [];
@@ -558,31 +571,32 @@ function render(now: number): void {
     // The elapsed audio interval used the previous rate; this governs the next one.
     transport.updateRate(!leg && flight.phase === "airborne" ? horizontal : 0, dt);
   }
-  document.body.dataset.flight = flight.phase;
-  document.body.dataset.travel = journeyAt(level.journey, transport.time)?.kind ?? "none";
+  setDataset(document.body, "flight", flight.phase);
+  setDataset(document.body, "travel", journeyAt(level.journey, transport.time)?.kind ?? "none");
   scene.update(dt, transport.time, transport.rate, active || status === "ready" || status === "loading",
-    session.multiplier, window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, session.tierProgress);
+    session.multiplier, reducedMotion, session.tierProgress);
   handleDeliveries(collected);
   scene.draw(ctx!, session, transport.time, active);
-  if (active) songTitle.draw(ctx!, innerWidth, innerHeight, transport.time,
-    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
-    $("hud").getBoundingClientRect().bottom + 12);
+  if (active) {
+    if (hudLayoutDirty) { hudClearance = $("hud").getBoundingClientRect().bottom + 12; hudLayoutDirty = false; }
+    songTitle.draw(ctx!, innerWidth, innerHeight, transport.time, reducedMotion, hudClearance);
+  }
   setText("score", session.score.toLocaleString());
   setText("deliveries", `${session.delivered} / ${level.notes.length} delivered`);
   setText("multiplier", `${session.multiplier}×`);
-  $("spirit-fill").style.width = `${session.tierProgress * 100}%`;
-  $("spirit-meter").setAttribute("aria-valuenow", String(Math.round(session.tierProgress * 100)));
+  setWidth($("spirit-fill"), `${session.tierProgress * 100}%`);
+  setAttribute($("spirit-meter"), "aria-valuenow", String(Math.round(session.tierProgress * 100)));
   const spiritCopy = session.hitsToNextTier
     ? `${session.combo} in a row · ${session.hitsToNextTier} to ${session.multiplier * 2}×`
     : `${session.combo} in a row · Max Spirit!`;
-  $("spirit-meter").setAttribute("aria-valuetext", `${session.multiplier}× Spirit. ${spiritCopy}`);
+  setAttribute($("spirit-meter"), "aria-valuetext", `${session.multiplier}× Spirit. ${spiritCopy}`);
   const travelling = journeyAt(level.journey, transport.time);
   setText("combo-copy", travelling ? travelling.kind === "return" ? "Home to the North Pole…"
     : travelling.kind === "departure" ? "Leaving the North Pole…" : `On to ${travelling.label}…` : spiritCopy);
   setText("speed-bonus", session.averageApproachSpeed === null ? "Projected speed bonus —" : `Projected speed bonus ×${session.speedBonus.toFixed(2)}`);
   if (status === "results") {
     setText("final-score", tallyScore(session.score, session.finalScore, now - resultTallyStart,
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches).toLocaleString());
+      reducedMotion).toLocaleString());
   }
   const speedMarkup = `${transport.rate.toFixed(2)}<span>×</span>`;
   if ($("speed").innerHTML !== speedMarkup) $("speed").innerHTML = speedMarkup;
@@ -590,8 +604,8 @@ function render(now: number): void {
   const duration = Number.isFinite(transport.duration) ? transport.duration : level.duration;
   setText("duration", timeLabel(duration));
   const progress = Math.min(100, transport.time / duration * 100);
-  $("song-progress-fill").style.width = `${progress}%`;
-  document.querySelector(".song-progress")!.setAttribute("aria-valuenow", String(Math.round(progress)));
+  setWidth($("song-progress-fill"), `${progress}%`);
+  setAttribute(songProgress, "aria-valuenow", String(Math.round(progress)));
   if (now > feedbackUntil && $("feedback").textContent) $("feedback").textContent = "";
   requestAnimationFrame(render);
 }

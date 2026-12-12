@@ -1,3 +1,4 @@
+import { setAttribute, setWidth } from "./ui-update";
 import { chapterAt, type WorldCampaign } from "./game/campaign";
 import { difficultyMarkup } from "./game/difficulty";
 import type { Delivery } from "./game/types";
@@ -66,25 +67,33 @@ export class WorldView {
     this.$("world-chapter-select").addEventListener("change", event => this.inspect(Number((event.target as HTMLSelectElement).value)));
     this.inspect(0);
   }
-  private $(id: string): HTMLElement { return document.getElementById(id)!; }
+  private readonly elements = new Map<string, HTMLElement>();
+  private $(id: string): HTMLElement {
+    if (!this.elements.has(id)) this.elements.set(id, document.getElementById(id)!);
+    return this.elements.get(id)!;
+  }
+  private text(id: string, value: string): void {
+    const element = this.$(id);
+    if (element.textContent !== value) element.textContent = value;
+  }
   inspect(index: number): void {
     this.$(`departure-node-${this.inspected}`).setAttribute("aria-pressed", "false");
     this.inspected = index;
     (this.$("world-chapter-select") as HTMLSelectElement).value = String(index);
     const chapter = this.world.chapters[index];
     this.$(`departure-node-${index}`).setAttribute("aria-pressed", "true");
-    this.$("world-inspect-number").textContent = `CHAPTER ${index + 1} / ${this.world.chapters.length}`;
-    this.$("world-inspect-title").textContent = chapter.name;
-    this.$("world-inspect-countries").textContent = chapter.countries;
-    this.$("world-inspect-song").textContent = `♫ ${chapter.song.title} · ${Math.round((chapter.end - chapter.start) / 60 * 10) / 10} min at cruise`;
+    this.text("world-inspect-number", `CHAPTER ${index + 1} / ${this.world.chapters.length}`);
+    this.text("world-inspect-title", chapter.name);
+    this.text("world-inspect-countries", chapter.countries);
+    this.text("world-inspect-song", `♫ ${chapter.song.title} · ${Math.round((chapter.end - chapter.start) / 60 * 10) / 10} min at cruise`);
   }
   update(time: number, flying: boolean, reducedMotion: boolean): void {
     const chapter = chapterAt(this.world, time), index = chapter.index;
     if (index !== this.lastIndex) {
       this.lastIndex = index;
-      this.$("world-location").textContent = chapter.name;
-      this.$("world-location").setAttribute("title", chapter.name);
-      this.$("world-location-number").textContent = `WORLD · ${index + 1}/${this.world.chapters.length}`;
+      this.text("world-location", chapter.name);
+      setAttribute(this.$("world-location"), "title", chapter.name);
+      this.text("world-location-number", `WORLD · ${index + 1}/${this.world.chapters.length}`);
       for (const stop of this.world.chapters) {
         const state = stop.index < index ? "visited" : stop.index === index ? "current" : "ahead";
         this.$(`world-stop-${stop.index}`).dataset.state = state;
@@ -95,26 +104,27 @@ export class WorldView {
     const travel = journeyAt(this.world.level.journey, time);
     const departing = this.world.level.journey ? travel?.kind === "departure" : departureOpacity(time) > 0;
     const returning = travel?.kind === "return";
-    this.$("world-location").textContent = departing || returning ? "North Pole" : chapter.name;
-    this.$("world-location").setAttribute("title", departing ? "Departing Santa’s workshop" : chapter.name);
-    this.$("world-location-number").textContent = departing ? "WORLD · DEPARTURE" : returning ? "WORLD · HOMEWARD" : travel ? "WORLD · IN TRANSIT" : `WORLD · ${index + 1}/${this.world.chapters.length}`;
-    this.$("world-next").textContent = departing ? `First stop: ${this.world.chapters[0].name}` : returning ? "Home to Santa’s workshop" : travel ? `Arriving: ${travel.label}` : next
+    this.text("world-location", departing || returning ? "North Pole" : chapter.name);
+    setAttribute(this.$("world-location"), "title", departing ? "Departing Santa’s workshop" : chapter.name);
+    this.text("world-location-number", departing ? "WORLD · DEPARTURE" : returning ? "WORLD · HOMEWARD" : travel ? "WORLD · IN TRANSIT" : `WORLD · ${index + 1}/${this.world.chapters.length}`);
+    this.text("world-next", departing ? `First stop: ${this.world.chapters[0].name}` : returning ? "Home to Santa’s workshop" : travel ? `Arriving: ${travel.label}` : next
       ? chapter.end - time <= 10 ? `Up next: ${next.name} · ${next.song.title}` : `Next: ${next.name}`
-      : "Final chapter · Pacific finish";
-    this.$("world-next").setAttribute("title", departing ? `First stop: ${this.world.chapters[0].name}` : next ? `Next: ${next.name} · ${next.song.title}` : "Final chapter · The Pacific is in sight");
+      : "Final chapter · Pacific finish");
+    setAttribute(this.$("world-next"), "title", departing ? `First stop: ${this.world.chapters[0].name}` : next ? `Next: ${next.name} · ${next.song.title}` : "Final chapter · The Pacific is in sight");
     const progress = Math.max(0, Math.min(100, time / this.world.level.duration * 100));
-    this.$("world-progress-fill").style.width = `${progress}%`;
-    this.$("world-progress").setAttribute("aria-valuenow", String(Math.round(progress)));
-    this.$("world-progress").setAttribute("aria-valuetext", `${Math.round(progress)}% of route flown`);
-    this.$("world-percentage").textContent = `${Math.round(progress)}%`;
+    setWidth(this.$("world-progress-fill"), `${progress}%`);
+    setAttribute(this.$("world-progress"), "aria-valuenow", String(Math.round(progress)));
+    setAttribute(this.$("world-progress"), "aria-valuetext", `${Math.round(progress)}% of route flown`);
+    this.text("world-percentage", `${Math.round(progress)}%`);
     const local = time - chapter.start;
-    this.$("world-transition").hidden = !!this.world.level.journey || !flying || index === 0 || local >= 4;
+    const hidden = !!this.world.level.journey || !flying || index === 0 || local >= 4;
+    if (this.$("world-transition").hidden !== hidden) this.$("world-transition").hidden = hidden;
     if (index > 0 && local < 4) {
-      this.$("world-arrival").textContent = `Arriving · ${chapter.name}`;
+      this.text("world-arrival", `Arriving · ${chapter.name}`);
       const from = this.world.chapters[index - 1], a = point(from.longitude, from.latitude), b = point(chapter.longitude, chapter.latitude);
       const p = reducedMotion ? 1 : Math.max(0, Math.min(1, local / 4));
-      this.$("travel-santa").setAttribute("cx", String(a.x + (b.x - a.x) * p));
-      this.$("travel-santa").setAttribute("cy", String((1 - p) ** 2 * a.y + 2 * (1 - p) * p * (Math.min(a.y, b.y) - 25) + p * p * b.y));
+      setAttribute(this.$("travel-santa"), "cx", String(a.x + (b.x - a.x) * p));
+      setAttribute(this.$("travel-santa"), "cy", String((1 - p) ** 2 * a.y + 2 * (1 - p) * p * (Math.min(a.y, b.y) - 25) + p * p * b.y));
     }
   }
   summary(resolved: ReadonlyMap<string, Delivery>): string {

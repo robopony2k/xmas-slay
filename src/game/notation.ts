@@ -28,16 +28,28 @@ export function notationStaves(notes: readonly Note[]): readonly Staff[] {
 }
 
 /** Instrument handoffs can change clef, while pitch/height and targets stay fixed. */
+const staffTimelines = new WeakMap<readonly Note[], readonly (readonly Staff[])[]>();
 export function currentStaves(notes: readonly Note[], time: number): readonly Staff[] {
-  const found = notes.findIndex(note => note.time >= time - .05);
-  const index = found < 0 ? notes.length - 1 : found;
-  const program = notes[index].voices?.[0]?.program;
-  let first = index, last = index + 1;
-  // Keep the clef stable for the complete lead-instrument segment, including
-  // rests. A passing high note should not make the staff jump during a phrase.
-  while (first > 0 && notes[first - 1].voices?.[0]?.program === program) first--;
-  while (last < notes.length && notes[last].voices?.[0]?.program === program) last++;
-  return notationStaves(notes.slice(first, last));
+  if (!notes.length) return [];
+  let timeline = staffTimelines.get(notes);
+  if (!timeline) {
+    const entries: (readonly Staff[])[] = [];
+    for (let first = 0; first < notes.length;) {
+      let last = first + 1;
+      const program = notes[first].voices?.[0]?.program;
+      while (last < notes.length && notes[last].voices?.[0]?.program === program) last++;
+      // Cache whole instrument segments, preserving stable clefs through rests.
+      const staves = notationStaves(notes.slice(first, last));
+      while (first < last) entries[first++] = staves;
+    }
+    timeline = entries; staffTimelines.set(notes, timeline);
+  }
+  let low = 0, high = notes.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (notes[middle].time < time - .05) low = middle + 1; else high = middle;
+  }
+  return timeline[Math.min(low, notes.length - 1)];
 }
 
 /** Reserve room for every clef used by the source's lead instruments. */

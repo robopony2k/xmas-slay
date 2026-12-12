@@ -35,6 +35,43 @@ function emissionChannels(hex: string): number[] {
   return range < 12 ? [255, 245, 218] : rgb.map(c => Math.round(28 + (c - low) / range * 227));
 }
 
+type CanvasFactory = () => HTMLCanvasElement | null;
+/** Normalized bloom sprites; animation stays in the caller's alpha and glints. */
+export class GlowSprites {
+  private readonly sprites = new Map<string, HTMLCanvasElement>();
+  constructor(private readonly create: CanvasFactory = () =>
+    typeof HTMLCanvasElement === "undefined" ? null : document.createElement("canvas")) {}
+  get size(): number { return this.sprites.size; }
+  draw(ctx: CanvasRenderingContext2D, kind: "bulb" | "window", color: string,
+    x: number, y: number, width: number, height: number): boolean {
+    const key = `${kind}/${color}`;
+    let sprite = this.sprites.get(key);
+    if (!sprite) {
+      const canvas = this.create();
+      if (!canvas) return false;
+      canvas.width = canvas.height = 128;
+      const ink = canvas.getContext("2d");
+      if (!ink) return false;
+      const gradient = ink.createRadialGradient(64, 64, 0, 64, 64, 64);
+      if (kind === "window") {
+        gradient.addColorStop(0, "rgba(255,183,62,.48)");
+        gradient.addColorStop(.35, "rgba(255,169,44,.25)");
+        gradient.addColorStop(.65, "rgba(255,157,36,.075)");
+        gradient.addColorStop(1, "rgba(255,157,36,0)");
+      } else {
+        const rgb = emissionChannels(color).join(",");
+        for (const [stop, alpha] of [[0,.85],[.12,.64],[.3,.22],[.6,.055],[1,0]])
+          gradient.addColorStop(stop, `rgba(${rgb},${alpha})`);
+      }
+      ink.fillStyle = gradient; ink.beginPath(); ink.arc(64, 64, 64, 0, tau); ink.fill();
+      sprite = canvas; this.sprites.set(key, sprite);
+      if (this.sprites.size > 32) this.sprites.delete(this.sprites.keys().next().value!);
+    }
+    ctx.drawImage(sprite, x, y, width, height); return true;
+  }
+}
+export const ambientGlows = new GlowSprites();
+
 /** Additive bloom lights the surface beneath it; the hot core and glint read
  * as a light source even when a small bulb is viewed at gameplay scale. */
 export function drawFestiveLight(ctx: CanvasRenderingContext2D, x: number, y: number,
@@ -48,10 +85,12 @@ export function drawFestiveLight(ctx: CanvasRenderingContext2D, x: number, y: nu
   ctx.beginPath(); ctx.arc(x, y, radius, 0, tau); ctx.fill();
   ctx.globalCompositeOperation = "lighter";
   ctx.globalAlpha = alpha * level ** 1.4;
-  const bloom = ctx.createRadialGradient(x, y, 0, x, y, radius * 9);
-  bloom.addColorStop(0, rgba(.85)); bloom.addColorStop(.12, rgba(.64));
-  bloom.addColorStop(.3, rgba(.22)); bloom.addColorStop(.6, rgba(.055)); bloom.addColorStop(1, rgba(0));
-  ctx.fillStyle = bloom; ctx.beginPath(); ctx.arc(x, y, radius * 9, 0, tau); ctx.fill();
+  if (!ambientGlows.draw(ctx, "bulb", color, x - radius * 9, y - radius * 9, radius * 18, radius * 18)) {
+    const bloom = ctx.createRadialGradient(x, y, 0, x, y, radius * 9);
+    bloom.addColorStop(0, rgba(.85)); bloom.addColorStop(.12, rgba(.64));
+    bloom.addColorStop(.3, rgba(.22)); bloom.addColorStop(.6, rgba(.055)); bloom.addColorStop(1, rgba(0));
+    ctx.fillStyle = bloom; ctx.beginPath(); ctx.arc(x, y, radius * 9, 0, tau); ctx.fill();
+  }
   ctx.fillStyle = hue; ctx.globalAlpha = alpha * level;
   ctx.beginPath(); ctx.arc(x, y, radius * .85, 0, tau); ctx.fill();
   ctx.fillStyle = "#fff9e8"; ctx.globalAlpha = alpha * level ** .7;
@@ -73,12 +112,14 @@ export function drawWindowGlow(ctx: CanvasRenderingContext2D, x: number, y: numb
   ctx.scale(width * 1.3, height * 1.05);
   ctx.globalCompositeOperation = "lighter";
   ctx.globalAlpha = alpha * Math.min(1, intensity * strength);
-  const bloom = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-  bloom.addColorStop(0, "rgba(255,183,62,.48)");
-  bloom.addColorStop(.35, "rgba(255,169,44,.25)");
-  bloom.addColorStop(.65, "rgba(255,157,36,.075)");
-  bloom.addColorStop(1, "rgba(255,157,36,0)");
-  ctx.fillStyle = bloom; ctx.beginPath(); ctx.arc(0, 0, 1, 0, tau); ctx.fill();
+  if (!ambientGlows.draw(ctx, "window", "", -1, -1, 2, 2)) {
+    const bloom = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    bloom.addColorStop(0, "rgba(255,183,62,.48)");
+    bloom.addColorStop(.35, "rgba(255,169,44,.25)");
+    bloom.addColorStop(.65, "rgba(255,157,36,.075)");
+    bloom.addColorStop(1, "rgba(255,157,36,0)");
+    ctx.fillStyle = bloom; ctx.beginPath(); ctx.arc(0, 0, 1, 0, tau); ctx.fill();
+  }
   ctx.restore();
 }
 
