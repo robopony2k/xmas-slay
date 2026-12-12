@@ -9,7 +9,7 @@ import { FlightController, routePosition, routeTime } from "./flight";
 import { MelodyMap } from "./melody";
 import { flightLayout, leadPosition } from "./steering";
 import { currentStaves, ledgerLines, staffLines } from "./notation";
-import { driftSnow, snowWakeVelocity, type SnowBody, type SnowWake } from "./snow-wake";
+import { driftSnow, prepareSnowWakes, preparedSnowWakeVelocity, type SnowBody, type SnowWake } from "./snow-wake";
 import { SpiritCheer } from "./spirit";
 import type { Scenery } from "./campaign";
 import { drawLandmarks } from "./landmarks";
@@ -173,8 +173,9 @@ export class GameScene {
     const steps = Math.ceil(dt * 120), step = dt / steps, scrollStep = distance / steps;
     for (let i = 0; i < steps; i++) {
       const blend = (i + 0.5) / steps, time = this.elapsed - dt + (i + 0.5) * step;
+      const prepared = prepareSnowWakes(wakes, blend);
       for (const f of this.flakes) {
-        const target = snowWakeVelocity(wakes, f.x - scrollStep * f.depth / 2, f.y, time, blend);
+        const target = preparedSnowWakeVelocity(prepared, f.x - scrollStep * f.depth / 2, f.y, time);
         // Distant parallax snow receives a softer disturbance than nearby flakes.
         const depth = clamp(f.depth, 0.2, 1);
         const drift = driftSnow(f, { x: target.x * depth, y: target.y * depth }, step);
@@ -183,7 +184,7 @@ export class GameScene {
       }
       for (const f of this.noteFlakes) {
         const position = this.noteFlakePosition(f, this.scroll - distance + (i + 0.5) * scrollStep, f.age + step / 2);
-        const drift = driftSnow(f.drift, snowWakeVelocity(wakes, position.x, position.y, time, blend), step);
+        const drift = driftSnow(f.drift, preparedSnowWakeVelocity(prepared, position.x, position.y, time), step);
         f.offsetX += drift.x / this.w; f.offsetY += drift.y / this.h;
         f.age += step;
       }

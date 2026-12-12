@@ -129,6 +129,7 @@ const songProgress = document.querySelector<HTMLElement>(".song-progress")!;
 const motionPreference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 let hudClearance = 0;
 let hudLayoutDirty = true;
+let sceneNeedsRedraw = true;
 motionPreference?.addEventListener?.("change", () => { hudLayoutDirty = true; });
 if (typeof ResizeObserver !== "undefined") {
   const hudObserver = new ResizeObserver(() => { hudLayoutDirty = true; });
@@ -183,6 +184,7 @@ if (developer) new InstrumentPanel(carols, () => ({ song: carols.find(song => so
 
 function setStatus(next: Status): void {
   hudLayoutDirty = true;
+  sceneNeedsRedraw = true;
   status = next;
   document.body.dataset.state = next;
   document.body.dataset.mode = isWorld ? "world" : "carol";
@@ -494,9 +496,10 @@ window.addEventListener("keydown", (event) => {
 });
 window.addEventListener("keyup", (event) => keys.delete(flightKey(event)));
 function steerPointer(event: PointerEvent): void {
-  const rect = canvas.getBoundingClientRect();
-  if (rect.height > 0) pointerHeight = (event.clientY - rect.top) / rect.height;
-  if (rect.width > 0) pointerHorizontal = pointerTempo(event.clientX - rect.left, rect.width);
+  // The canvas is fixed to the viewport. Client coordinates already use this
+  // coordinate space; querying layout on every pointer event can stall input.
+  if (innerHeight > 0) pointerHeight = event.clientY / innerHeight;
+  if (innerWidth > 0) pointerHorizontal = pointerTempo(event.clientX, innerWidth);
   for (const code of flightKeys) keys.delete(code);
 }
 canvas.addEventListener("pointerdown", (event) => {
@@ -528,6 +531,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pause
 
 function resize(): void {
   hudLayoutDirty = true;
+  sceneNeedsRedraw = true;
   pointerHeight = null;
   pointerHorizontal = null;
   const dpr = Math.min(2, devicePixelRatio || 1);
@@ -573,10 +577,12 @@ function render(now: number): void {
   }
   setDataset(document.body, "flight", flight.phase);
   setDataset(document.body, "travel", journeyAt(level.journey, transport.time)?.kind ?? "none");
-  scene.update(dt, transport.time, transport.rate, active || status === "ready" || status === "loading",
+  const animateScene = active || status === "ready" || status === "loading";
+  const drawScene = animateScene || sceneNeedsRedraw;
+  if (drawScene) scene.update(dt, transport.time, transport.rate, animateScene,
     session.multiplier, reducedMotion, session.tierProgress);
   handleDeliveries(collected);
-  scene.draw(ctx!, session, transport.time, active);
+  if (drawScene) { scene.draw(ctx!, session, transport.time, active); sceneNeedsRedraw = false; }
   if (active) {
     if (hudLayoutDirty) { hudClearance = $("hud").getBoundingClientRect().bottom + 12; hudLayoutDirty = false; }
     songTitle.draw(ctx!, innerWidth, innerHeight, transport.time, reducedMotion, hudClearance);

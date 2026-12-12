@@ -268,18 +268,40 @@ function trace(ctx: CanvasRenderingContext2D, path: Command[]): void {
     else ctx.lineTo(c[1], c[2]);
   }
 }
+// Geometry belongs to the bounded vegetation-cell cache. Weak keys release the
+// compiled paths with their trees instead of retaining an ever-growing atlas.
+const compiledPaths = new WeakMap<Command[], Path2D>();
+function paintPath(ctx: CanvasRenderingContext2D, commands: Command[], stroke = false): void {
+  if (typeof Path2D !== "undefined") {
+    let path = compiledPaths.get(commands);
+    if (!path) {
+      path = new Path2D();
+      for (const command of commands) {
+        if (command[0] === "Q") path.quadraticCurveTo(command[1], command[2], command[3], command[4]);
+        else if (command[0] === "M") path.moveTo(command[1], command[2]);
+        else path.lineTo(command[1], command[2]);
+      }
+      if (!stroke) path.closePath();
+      compiledPaths.set(commands, path);
+    }
+    if (stroke) ctx.stroke(path); else ctx.fill(path);
+    return;
+  }
+  trace(ctx, commands);
+  if (stroke) ctx.stroke(); else { ctx.closePath(); ctx.fill(); }
+}
 export function drawVegetationTree(ctx: CanvasRenderingContext2D, tree: VegetationTree,
   x: number, y: number, scale: number, palette: TreePalette, snow: boolean): void {
   ctx.save(); ctx.translate(x, y); ctx.scale(tree.height * scale, tree.height * scale);
   ctx.strokeStyle = palette.trunk; ctx.lineCap = "round"; ctx.lineJoin = "round";
-  for (const branch of tree.geometry.branches) { trace(ctx, branch.path); ctx.lineWidth = branch.width; ctx.stroke(); }
+  for (const branch of tree.geometry.branches) { ctx.lineWidth = branch.width; paintPath(ctx, branch.path, true); }
   for (const shape of tree.geometry.foliage) {
-    trace(ctx, shape.path); ctx.closePath();
-    ctx.fillStyle = shape.tone && tree.layer > 0 ? palette.highlight : palette.crowns[tree.tint]; ctx.fill();
+    ctx.fillStyle = shape.tone && tree.layer > 0 ? palette.highlight : palette.crowns[tree.tint];
+    paintPath(ctx, shape.path);
   }
   if (snow && tree.layer > 0 && (tree.kind === "pine" || tree.kind === "round" || tree.kind === "bare")) {
     ctx.fillStyle = palette.snow;
-    for (const path of tree.geometry.snow) { trace(ctx, path); ctx.closePath(); ctx.fill(); }
+    for (const path of tree.geometry.snow) paintPath(ctx, path);
   }
   ctx.restore();
 }

@@ -10,6 +10,9 @@ import { flightLayout } from '../.artifacts/unit/src/game/steering.mjs';
 import { currentStaves, notationStaves } from '../.artifacts/unit/src/game/notation.mjs';
 import { GlowSprites } from '../.artifacts/unit/src/render/ambient.mjs';
 import { TUNING } from '../.artifacts/unit/src/game/types.mjs';
+import { prepareSnowWakes, preparedSnowWakeVelocity } from '../.artifacts/unit/src/game/snow-wake.mjs';
+import { mulberry32 } from '../.artifacts/unit/src/render/layers/utils.mjs';
+import { Vegetation, drawVegetationTree, vegetationPalettes } from '../.artifacts/unit/src/game/vegetation.mjs';
 
 test('indexed note windows match exhaustive projection during takeoff, backwards seeks, resize and borders', () => {
   const world=stageWorld(compileWorld());const level=world.level;
@@ -73,4 +76,51 @@ test('light blooms reuse bounded sprites while preserving draw bounds', () => {
   assert.equal(gradients,1);assert.deepEqual(calls[0],[1,2,30,40]);
   for(let i=0;i<100;i++)sprites.draw(ctx,'bulb',`#${i.toString(16).padStart(6,'0')}`,1,2,30,40);
   assert(sprites.size<=32);
+});
+
+test('compiled tree paths reuse geometry without changing scale, palette or snow layers', t => {
+  const previous=globalThis.Path2D;let compiled=0;
+  globalThis.Path2D=class {constructor(){compiled++;}moveTo(){}lineTo(){}quadraticCurveTo(){}closePath(){}};
+  t.after(()=>{globalThis.Path2D=previous;});
+  const trees=new Vegetation(19),tree=[...trees.visibleTrees(2,0,1000)][0],palette=vegetationPalettes(null)[2];
+  let fills=0,strokes=0;
+  const ctx=new Proxy({}, {get:(_target,key)=>()=>{if(key==='fill')fills++;if(key==='stroke')strokes++;}});
+  drawVegetationTree(ctx,tree,0,0,.55,palette,true);
+  const first={compiled,fills,strokes};assert(first.compiled>0);
+  drawVegetationTree(ctx,tree,100,20,1.4,palette,true);
+  assert.equal(compiled,first.compiled,'moving and scaling reuse the original geometry');
+  assert.equal(fills,first.fills*2);assert.equal(strokes,first.strokes*2);
+});
+
+// Independent reference from the original per-particle implementation.
+function originalWake(wakes,x,y,time,blend){
+  let vx=0,vy=0;
+  for(const body of wakes){
+    const speed=Math.hypot(body.vx,body.vy);if(speed<1)continue;
+    const dx=x-(body.previousX+(body.x-body.previousX)*blend),dy=y-(body.previousY+(body.y-body.previousY)*blend);
+    const dirX=body.vx/speed,dirY=body.vy/speed,along=dx*dirX+dy*dirY,across=-dx*dirY+dy*dirX;
+    const radius=body.radius,behind=Math.max(0,-along),length=radius*5+Math.min(140,speed*.18);
+    if(along>radius*1.8||behind>length)continue;
+    const width=radius*1.4+behind*.18;if(Math.abs(across)>width*2)continue;
+    const side=across/Math.hypot(across,radius*.25),nose=Math.max(0,1-Math.hypot(along/(radius*1.8),across/(radius*1.8)));
+    const tail=Math.min(1,behind/radius)*(1-behind/length)**2*Math.exp(-((across/width)**2));
+    const strength=Math.min(420,speed*.65),curl=Math.sin(behind/radius*1.8-time*8);
+    const forward=strength*(nose*.35+tail*.32),outward=strength*(side*nose*.9+tail*(side*.12+curl*.28));
+    vx+=dirX*forward-dirY*outward;vy+=dirY*forward+dirX*outward;
+  }
+  const limit=Math.max(1,Math.hypot(vx,vy)/500);return {x:vx/limit,y:vy/limit};
+}
+test('shared snow substeps and early bounds preserve the original wake field through fast turns',()=>{
+  const random=mulberry32(1729);
+  for(let frame=0;frame<120;frame++){
+    const wakes=Array.from({length:8},()=>({x:random()*1000,y:random()*700,previousX:random()*1000,previousY:random()*700,
+      vx:(random()-.5)*2400,vy:(random()-.5)*1800,radius:5+random()*50}));
+    wakes.push({x:0,y:0,previousX:0,previousY:0,vx:0,vy:0,radius:8});
+    const blend=random(),time=frame/60,prepared=prepareSnowWakes(wakes,blend);
+    for(let i=0;i<100;i++){
+      const x=random()*1600-300,y=random()*1000-150;
+      const expected=originalWake(wakes,x,y,time,blend),actual=preparedSnowWakeVelocity(prepared,x,y,time);
+      assert(Math.abs(expected.x-actual.x)<1e-10);assert(Math.abs(expected.y-actual.y)<1e-10);
+    }
+  }
 });

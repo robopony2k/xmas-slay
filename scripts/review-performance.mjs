@@ -104,13 +104,27 @@ try {
           glowDifference={meanChannelDifference:difference/spritePixels.length,maxChannelDifference:max};
         } finally {ambientGlows.create=create;ambientGlows.sprites=saved;}
       }
-      times.sort((a,b)=>a-b);return {image,glowDifference,frames:times.length,targets:level.notes.length,
+      let pathDifference=null;
+      const pathFactory=window.Path2D;
+      if(pathFactory) {
+        scene.draw(ctx,session,1100+79/60,true);
+        const cached=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+        try {
+          window.Path2D=undefined;scene.draw(ctx,session,1100+79/60,true);
+          const vector=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+          let difference=0,max=0;
+          for(let i=0;i<cached.length;i++){const d=Math.abs(cached[i]-vector[i]);difference+=d;max=Math.max(max,d);}
+          pathDifference={meanChannelDifference:difference/cached.length,maxChannelDifference:max};
+        } finally {window.Path2D=pathFactory;}
+      }
+      times.sort((a,b)=>a-b);return {image,glowDifference,pathDifference,frames:times.length,targets:level.notes.length,
         median:times[Math.floor(times.length*.5)],p95:times[Math.floor(times.length*.95)],
         chartVisitsPerFrame:countedVisits/times.length,radialGradientsPerFrame:gradients/times.length};
     })()`);
     const {image,...metrics}=scene;
     await writeFile(`.artifacts/performance-review/${label}-scene-${width}x${height}.png`,Buffer.from(image,'base64'));
     if(metrics.glowDifference) assert(metrics.glowDifference.meanChannelDifference<1,'Cached glow must remain visually close to vector bloom');
+    if(metrics.pathDifference) assert(metrics.pathDifference.meanChannelDifference<.01,'Compiled tree paths must preserve the original artwork');
     report.push({width,height,idle,scene:metrics});
     const screenshot=await call('Page.captureScreenshot',{format:'png'});
     await writeFile(`.artifacts/performance-review/${label}-${width}x${height}.png`,Buffer.from(screenshot.data,'base64'));

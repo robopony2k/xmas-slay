@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installAudio, FakeAudioContext } from './fake-audio.mjs';
 import { GameSession } from '../.artifacts/unit/src/game/session.mjs';
+import { GameScene } from '../.artifacts/unit/src/game/scene.mjs';
 import { MusicTransport } from '../.artifacts/unit/src/game/transport.mjs';
 import { carols } from '../.artifacts/unit/src/game/levels.mjs';
 import { arrangeSong, challengeFor, DEFAULT_SELECTION } from '../.artifacts/unit/src/game/arrangement.mjs';
@@ -13,6 +14,9 @@ import { SongTitle } from '../.artifacts/unit/src/game/song-title.mjs';
 
 // Exercise the actual app entrypoint and its event listeners without browser timing noise.
 for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'player'} navigation, audio, interruptions and scores`, async t => {
+  let sceneDraws = 0;
+  const drawScene = GameScene.prototype.draw;
+  t.mock.method(GameScene.prototype, 'draw', function (...args) { sceneDraws++; return drawScene.apply(this, args); });
   installAudio(t);
   let transport, goldHit, session;
   let titleFrame;
@@ -34,6 +38,7 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   const notes = stageCarol(arrangeSong(carols.find(song => song.id === 'jingle-bells'), DEFAULT_SELECTION)).notes;
   const elements = new Map();
   const frames = [];
+  let canvasLayoutReads = 0;
   let audio;
   let now = performance.now();
   t.mock.method(performance, 'now', () => now);
@@ -59,6 +64,7 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
     blur() { document.activeElement = document.body; }
     getContext() { return ctx; }
     getBoundingClientRect() {
+      if (this === elements.get('scene')) canvasLayoutReads++;
       const height = this === elements.get('hud') ? 180 : innerHeight;
       return { top: 0, left: 0, width: innerWidth, height, bottom: height };
     }
@@ -283,6 +289,11 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   seek(5.9); frame();
   const travelTime = transport.time, travelScore = elements.get('score').textContent;
   await click('pause'); frame(); assert.equal(body.dataset.state, 'paused');
+  const frozenDraws = sceneDraws;
+  for (let i = 0; i < 10; i++) frame();
+  assert.equal(sceneDraws, frozenDraws, 'paused frames keep the existing canvas instead of repainting scenery');
+  win.dispatchEvent(new Event('resize')); frame();
+  assert.equal(sceneDraws, frozenDraws + 1, 'resizing repaints the frozen scene once');
   frame(); assert.equal(transport.time, travelTime); assert.equal(elements.get('score').textContent, travelScore);
   await click('resume'); assert.equal(body.dataset.state, 'travelling');
   seek(DEPARTURE_DURATION - 1); frame();
@@ -309,6 +320,7 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
 
   // Return the lead to cruise so this audio-clock assertion meets the fixed world chart.
   pointer('pointermove', map.height(notes[0]));
+  assert.equal(canvasLayoutReads, 0, 'steering uses viewport coordinates without forcing layout');
   for (let i = 0; i < 300; i++) frame();
 
   seek(notes[0].time);
