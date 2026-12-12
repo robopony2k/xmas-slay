@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { carols } from '../.artifacts/unit/src/game/levels.mjs';
-import { arrangeSong, challengeFor, challengeFromKey, sourceNotes, DEFAULT_SELECTION, InstrumentPreferences } from '../.artifacts/unit/src/game/arrangement.mjs';
+import { arrangeSong, challengeFor, challengeFromKey, sourceNotes, DEFAULT_SELECTION, InstrumentPreferences, defaultSelection, defaultChallenge } from '../.artifacts/unit/src/game/arrangement.mjs';
 import { PersonalScores, SCORE_STORAGE_KEY, SCORE_VERSION } from '../.artifacts/unit/src/game/personal-scores.mjs';
 import { Leaderboards, periods, boardKey } from '../.artifacts/unit/src/game/leaderboards.mjs';
 import { OrchestraCore } from '../.artifacts/unit/src/game/orchestra-core.mjs';
@@ -95,7 +95,7 @@ test('leaderboard reads and submissions use only the completed setup on all five
   const request=async(url,options)=>{calls.push({url,options});return {ok:true,json:async()=>
     url.includes('/session/')?{session_token:'token',player_identifier:'guest'}:url.includes('/list?')?{items:[]}:{success:true}};};
   const now=Date.UTC(2026,11,9,1),online=new Leaderboards(config,request,storage(),()=>now);
-  const a=challengeFor(carols[0],{lead:false,tracks:[3]}),b=challengeFor(carols[0],{lead:false,tracks:[4]});
+  const a=challengeFor(carols[0],defaultSelection(carols[0])),b=challengeFor(carols[0],{lead:false,tracks:[4]});
   const run={levelId:a.key,score:12345,completedAt:now,submitted:new Set()};
   await online.top(a.key,'all-time');await online.top(b.key,'all-time');
   const pending=online.submit(run,'Flyer');
@@ -109,6 +109,7 @@ test('leaderboard reads and submissions use only the completed setup on all five
     assert.notEqual(boardKey(config,a.key,period),boardKey(config,b.key,period));
   }
   assert.equal(run.submitted.size,5);
+  run.levelId=a.key; run.score=12345;
   const before=calls.length;await online.submit(run,'Flyer');
   assert.equal(calls.slice(before).filter(call=>call.url.endsWith('/submit')).length,0,'retry cannot resubmit completed boards');
 });

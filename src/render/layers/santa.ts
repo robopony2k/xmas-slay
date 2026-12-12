@@ -4,6 +4,9 @@ import { mouseWind } from "./wind";
 import { snowContext } from "./snowState";
 import type { SnowBody } from "../../game/snow-wake";
 import { takeoffLift } from "../../game/flight";
+import { SpiritPresentation, spiritTier, type SpiritTier, type SpiritCheer, type SpiritSource } from "../../game/spirit";
+import { spiritBlendedPalette } from "../spirit-palette";
+import { SpiritEffects, type SpiritEmitter } from "../spirit-effects";
 import { deerGait, drawDeerArt, drawSleighArt, santaThrowArm, santaHandPoint, THROW_RELEASE_DELAY,
   type SantaArm, type TeamPalette } from "./team-art";
 
@@ -220,6 +223,11 @@ function blendSanta(options?: SantaOptions): Required<SantaOptions> {
 }
 
 export class SantaSleighLayer extends BaseLayer {
+  private readonly spiritEffects = new SpiritEffects();
+  private readonly spiritPresentation = new SpiritPresentation();
+  private playerSpiritTier: SpiritTier = 0;
+  private playerSpiritReduced = false;
+  private spiritReceiverX = 0;
   private readonly options: Required<SantaOptions>;
   private readonly moon: Required<MoonOptions>;
   private readonly rng: () => number;
@@ -294,7 +302,10 @@ export class SantaSleighLayer extends BaseLayer {
     this.drawSparkles(ctx);
     this.drawPresents(ctx);
     if (this.pose) {
+      if (this.playerMode && this.spiritPresentation.aura) this.spiritEffects.drawAura(ctx, this.spiritPresentation.aura,
+        this.getPlayerSpiritEmitters(), this.spiritReceiverX, this.width, this.height, this.time, this.playerSpiritReduced);
       this.drawSleigh(ctx, false);
+      if (this.playerMode && this.spiritPresentation.aura) this.drawSpiritGlints(ctx);
       if (!this.playerMode && this.overlapsMoon()) {
         const cx = this.width * this.moon.center.x;
         const cy = this.height * this.moon.center.y;
@@ -339,6 +350,7 @@ export class SantaSleighLayer extends BaseLayer {
    * Ground distance is snow travel in near-animal local units, for planted launch hooves. */
   public setPlayerPose(x: number, y: number, scale: number, velocity: Vector2, time: number, groundBlend = 0,
     animationTime = time, groundDistance = 0, launch?: { groundY: number; targetY: number; time: number }): void {
+    this.spiritReceiverX = x + 200 * scale;
     const previousTime = this.time;
     if (time < previousTime || animationTime < this.animationTime || groundBlend === 1) this.resetPlayerThrow();
     const reset = this.presentationReset || !this.playerMode || time < previousTime || this.pose?.scale !== scale;
@@ -445,6 +457,44 @@ export class SantaSleighLayer extends BaseLayer {
 
   /** The distant travel shot uses the same articulated team, with a dark palette. */
   public drawPlayerSilhouette(ctx: CanvasRenderingContext2D): void { this.drawSleigh(ctx, true); }
+
+  public prepareSpiritEffects(low: boolean): void { this.spiritEffects.prepare(low); }
+  public setSpiritMultiplier(multiplier: number, reducedMotion = false, progress = 0, dt = 0): void {
+    this.playerSpiritTier = spiritTier(multiplier); this.playerSpiritReduced = reducedMotion;
+    this.spiritPresentation.update(dt, multiplier, progress);
+  }
+  public resetSpirit(): void { this.spiritPresentation.reset(); this.playerSpiritTier = 0; }
+  public get spiritCharge(): number { return this.spiritPresentation.level; }
+  /** The actual delayed sleigh pose, not Santa's hand or the lead receiver. */
+  public getPlayerSpiritSource(): SpiritSource {
+    const pose = this.pose;
+    return pose ? { x: pose.x, y: pose.y, angle: pose.angle, scale: pose.scale }
+      : { x: 0, y: 0, angle: 0, scale: 1 };
+  }
+  public getPlayerSpiritEmitters(): SpiritEmitter[] {
+    if (!this.pose || !this.chain) return [];
+    return [...REINDEER_CHAIN.map((_, i): SpiritEmitter => ({ ...this.getDeerPose(i), kind: i === 0 ? "lead" : "deer" })),
+      { ...this.pose, kind: "santa" }];
+  }
+  public drawPlayerCheer(ctx: CanvasRenderingContext2D, cheer: SpiritCheer): void {
+    if (!this.pose || !this.playerSpiritTier) return;
+    this.spiritEffects.drawCheer(ctx, cheer, this.width, this.height, this.pose.scale, this.spiritReceiverX, this.playerSpiritReduced);
+  }
+  private drawSpiritGlints(ctx: CanvasRenderingContext2D): void {
+    // No front glint: receiver and approach lane remain clear at every tier.
+    ctx.save(); ctx.fillStyle = "#fff3c4";
+    ctx.globalAlpha *= Math.min(1, this.spiritPresentation.aura);
+    for (const i of [2, 4]) {
+      const deer = this.getDeerPose(i), size = (1 + this.spiritPresentation.level * .45) * deer.scale;
+      const x = deer.x + (Math.cos(deer.angle) * 6 + Math.sin(deer.angle) * 17) * deer.scale;
+      const y = deer.y + (Math.sin(deer.angle) * 6 - Math.cos(deer.angle) * 17) * deer.scale;
+      ctx.beginPath(); ctx.moveTo(x, y - size); ctx.lineTo(x + size * .22, y - size * .22);
+      ctx.lineTo(x + size, y); ctx.lineTo(x + size * .22, y + size * .22); ctx.lineTo(x, y + size);
+      ctx.lineTo(x - size * .22, y + size * .22); ctx.lineTo(x - size, y); ctx.lineTo(x - size * .22, y - size * .22);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
 
   /** Follow the rendered team, including the sleigh's delayed climb and pitch. */
   public getPlayerSnowBodies(): SnowBody[] {
@@ -1047,15 +1097,10 @@ export class SantaSleighLayer extends BaseLayer {
   }
 
   private getPalette(silhouette: boolean, far = false): TeamPalette {
-    const palette: TeamPalette = {
-      sleigh: "#9b3048", sleighTrim: "#d1b16e", runner: "#af925e",
-      santa: "#b34253", beard: "#f0e5ce", bag: "#47665c",
-      reindeer: far ? "#69473b" : "#a66a49", antler: far ? "#9f967e" : "#dbc7a0",
-      harness: "#9e704b", nose: "#e06559", shade: far ? "#3b3033" : "#542c34",
-      light: far ? "#876452" : "#c38c64", cream: far ? "#b8aa8d" : "#ead4a8",
-      hoof: "#242b3b", skin: "#eab99a", rim: far ? "#8c9aa4" : "#bfd0d4",
-    };
-    if (silhouette) for (const key of Object.keys(palette) as (keyof TeamPalette)[]) palette[key] = this.options.silhouetteColor;
+    const source = spiritBlendedPalette(this.playerMode ? this.spiritPresentation.level : 0, far);
+    if (!silhouette) return source;
+    const palette = { ...source };
+    for (const key of Object.keys(palette) as (keyof TeamPalette)[]) palette[key] = this.options.silhouetteColor;
     return palette;
   }
 

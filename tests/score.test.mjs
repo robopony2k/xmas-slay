@@ -6,7 +6,7 @@ import { legacyJingleBells as jingleBells } from './legacy-levels.mjs';
 import { bellTone } from '../.artifacts/unit/src/game/instrument.mjs';
 
 test('every note in the licensed source appears at its exact onset, octave, and length in the playable score', async () => {
-  const source = await readFile('public/music/jingle-bells.musicxml');
+  const source = await readFile('sources/archive/music/jingle-bells.musicxml');
   const metadata = JSON.parse(await readFile('src/game/levels/jingle-bells-score.json', 'utf8'));
   assert.equal(createHash('sha256').update(source).digest('hex'), metadata.sha256);
   const xml = source.toString('utf8');

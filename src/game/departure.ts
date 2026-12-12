@@ -1,4 +1,6 @@
 import { TUNING } from "./types";
+import { nightSkyColor } from "../render/sky";
+import { drawWorkshop } from "./workshop";
 
 /** A short polar departure, independent of the first delivery destination. */
 export function departureOpacity(time: number): number {
@@ -6,12 +8,12 @@ export function departureOpacity(time: number): number {
   return 1 - t * t * (3 - 2 * t);
 }
 
-export function drawNorthPole(ctx: CanvasRenderingContext2D, w: number, h: number, scroll: number, opacity: number, includeSky = true): void {
+export function drawNorthPole(ctx: CanvasRenderingContext2D, w: number, h: number, scroll: number, opacity: number, includeSky = true, time = 0): void {
   if (opacity <= 0) return;
   ctx.save(); ctx.globalAlpha = opacity;
   if (includeSky) {
     const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, "#071725"); sky.addColorStop(.65, "#224656"); sky.addColorStop(1, "#8ca8b0");
+    sky.addColorStop(0, nightSkyColor("#071725")); sky.addColorStop(.65, nightSkyColor("#224656")); sky.addColorStop(1, nightSkyColor("#8ca8b0"));
     ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
   }
   // A quiet aurora and ice fields distinguish home from the regional villages.
@@ -29,21 +31,9 @@ export function drawNorthPole(ctx: CanvasRenderingContext2D, w: number, h: numbe
     ctx.lineTo(w, h); ctx.closePath(); ctx.fill();
   }
   // Snow-covered workshop stays behind the runway and scrolls away as we leave.
-  ctx.save(); ctx.translate(w * .15 - scroll * .4, h * .79); ctx.scale(scale, scale);
-  ctx.fillStyle = "#724552"; ctx.fillRect(-94, -77, 188, 77);
-  ctx.fillStyle = "#28404b"; ctx.fillRect(-73, -121, 18, 40);
-  ctx.fillStyle = "#c9dce0"; ctx.fillRect(-77, -123, 26, 7);
-  ctx.fillStyle = "#354854"; ctx.beginPath(); ctx.moveTo(-112, -75); ctx.lineTo(0, -138); ctx.lineTo(112, -75); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = "#edf0df"; ctx.lineWidth = 9; ctx.lineJoin = "round";
-  ctx.beginPath(); ctx.moveTo(-112, -78); ctx.lineTo(0, -141); ctx.lineTo(112, -78); ctx.stroke();
-  ctx.fillStyle = "#efc780";
-  for (const x of [-63, 40]) {
-    ctx.fillRect(x, -55, 25, 30); ctx.strokeStyle = "#b49678"; ctx.lineWidth = 3; ctx.strokeRect(x, -55, 25, 30);
-    ctx.beginPath(); ctx.moveTo(x + 12.5, -55); ctx.lineTo(x + 12.5, -25); ctx.moveTo(x, -40); ctx.lineTo(x + 25, -40); ctx.stroke();
-  }
-  ctx.fillStyle = "#354854"; ctx.fillRect(-14, -43, 28, 43);
-  ctx.fillStyle = "#e8d7ac"; ctx.font = "bold 11px Georgia, serif"; ctx.textAlign = "center";
-  ctx.fillText("SANTA’S WORKSHOP", 0, -85); ctx.restore();
+  const workshopX = Math.max(w * .15, 172 * scale + 8) - scroll * .4;
+  ctx.save(); ctx.translate(workshopX, h * .79); ctx.scale(scale, scale);
+  drawWorkshop(ctx, time); ctx.restore();
   const ground = h * .88;
   ctx.fillStyle = "#c7dce0"; ctx.fillRect(0, ground, w, h - ground);
   ctx.strokeStyle = "#e7efeb"; ctx.lineWidth = 3;

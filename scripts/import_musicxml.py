@@ -11,7 +11,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG = ROOT / 'public/music/catalog.json'
+CATALOG = ROOT / 'sources/archive/music/catalog.json'
 INTRO = 4
 DRUM_KEYS = {36: 'kick', 39: 'clap', 49: 'crash', 54: 'tambourine'}
 MALLETS = {'glockenspiel': 9, 'vibraphone': 11, 'marimba': 12, 'xylophone': 13}
@@ -207,7 +207,7 @@ if __name__ == '__main__':
     outputs = []
     imported = []
     for entry in catalog:
-        data = (ROOT / f"public/music/{entry['id']}.musicxml").read_bytes()
+        data = (ROOT / f"sources/archive/music/{entry['id']}.musicxml").read_bytes()
         notes, metadata = compile_score(data, entry)
         if 'CC0' not in (metadata['rights'] or ''):
             raise ValueError(f"Missing embedded CC0 declaration: {entry['id']}")

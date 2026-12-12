@@ -1,0 +1,93 @@
+Xmas Spirit power concept v8: layered energy, sleigh-only cheer, no detached bolt
+
+Intent
+Keep the game's actual small Canvas characters. Express Super Saiyan energy with
+a bright glow touching the character edges, rearward points, charged antlers, a slow
+power pulse, and antler glints. Use cream/gold and mint rather
+than orange fire. Musical notes peel away, drift backward and fall to houses.
+
+Multiplier and speed are separate cues
+1x cruise: normal team, no glow, energy, notes, stars or cheer emission.
+2x: close silhouette glow and antler glints.
+4x: stronger body emission, short rearward spikes, fuller note wake.
+8x: brightest mint body emission, layered rearward energy, fastest radial cheer.
+Speed changes backward drift and wake length; it does not imply a higher tier.
+Body colour, emission and antlers remain the tier cues regardless of particle count.
+Colour revision: 2x warms reindeer coats and illuminates antlers/runners; 4x
+turns coats golden with ivory trim; 8x charges the team with mint-white light.
+Santa's suit and sleigh retain a red component. Skin receives only a small
+tint; dark eyes and hooves preserve detail. Far deer stay visibly darker.
+The study substitutes cached per-material palettes through a local adapter;
+no production renderer changes or extra live character/tint passes are used.
+Normal character art is drawn once. Small cached aura sprites are extra draws;
+character silhouettes are rendered only when building the effect cache.
+
+Implementation proposal
+Reuse SantaSleighLayer and its public getPlayerSnowBodies positions to follow
+the real sleigh and team. Draw the aura behind the characters, with a clear
+space ahead of the receiver. All cosmetic notes and emitted stars start at a
+single point inside the sleigh (behind Santa), never along the harnesses or
+from the reindeer. Their launch directions cover the full circle. Higher tiers
+increase launch velocity and spread. Drag, forward flight and gravity leave
+the cheer mainly behind the departing sleigh, then falling toward the village.
+Cosmetic notes stay smaller and dimmer than incoming collectibles. Their paths should
+visibly reach the village; a small tint/twinkle can communicate received cheer.
+These twinkles must not imply an additional scored delivery or change scoring.
+
+Cache small four-frame aura atlases when the tier/detail changes, stepping
+through them with the gait phase and pulsing opacity without scaling the glow
+away from its source. Each sprite uses the actual torso/antler or sleigh alpha.
+Energy wedges overlap their roots and point upward/back, with no enclosing
+outline or empty space between the material and the glow. Three energy bands
+use a concentrated ivory core, a larger translucent coloured layer and a much
+larger faint layer. Each band has its own opacity pulse frequency, and each
+emitter has a phase offset. Roots stay fixed; no synchronous group pulse.
+The bands are cached textures; animated drawing performs no live blur.
+Exclude cached leg
+shapes to avoid ghost limbs beside the continuously animated real legs.
+Glow revision: bake a coloured halo and bright core into each aura frame once,
+then draw the cached sprites additively at their actual articulated poses.
+Targeting protection: fade the lead emitter's glow before the muzzle; clip
+all aura sprites at least ten local units behind the lead receiver; omit the
+lead antler sparkle. No glow, aura edge or front sparkle crosses the receiver
+or the incoming-note approach. The receiver is shown on the concept sheet.
+The halo is retained on reduced detail. Blurred strokes run only during cache
+creation, not during normal animation.
+No full-screen bloom/filter, per-note shadowBlur, extra lights, or character
+silhouette redraws. Use pooled, capped note/star sprites with analytic motion.
+Convert or reuse the existing cosmetic wake where practical; do not stack a
+second uncapped particle system. Clearing expired/offscreen effects is required.
+Avoid applying the existing multi-body snow collision/wake solver to every
+new cheer particle: simple emission velocity, scroll and gravity suffice.
+
+Starting budgets, to be profiled
+Standard: at most 48 active cheer notes/stars per team; seven small cached body
+glow sprites. At 4x/8x the three energy bands add 21 cached sprite draws per
+team, for 28 total aura draws. No detached lightning bolt; the layered glow
+and attached antler glints carry the energy cue.
+Reduced: at most 16 cheer notes/stars; the same three independently pulsing
+bands, with fewer energy wedges. The three bands cost
+additional sprite draws and translucent overdraw; they require device profiling.
+Both retain the same attached emission, antler cues and fall direction.
+Neither particle cap multiplies by eight at 8x or increases with speed.
+The standalone preview caches all variants for easy comparison; production
+should retain only the current/adjacent tier and selected quality atlas.
+
+Run-time details still needed before integration
+Pause freezes effects; restart clears them; tier loss visibly settles to the
+new emission; tier gain uses one bounded brightness swell and star burst counted
+within the same cap. Reduced motion keeps the static attached glow and gentle
+falling notes, suppressing rhythmic scaling and transition flashes.
+Keep timings based on active elapsed time and avoid strobing.
+
+Validation status
+Both PNG sheets were rendered through the actual team and cottage code using
+native Canvas and visually inspected. This is a separate animated concept
+page, not a gameplay implementation or a measured device performance result.
+Before integrating, profile the complete game on a slower phone, a typical
+phone and desktop, including dense chords, clouds, moon crossings, highest
+tier and highest speed. Compare added frame time, long frames, memory and
+readability against the same run without the effect. Tune caps accordingly.
+
+Canvas optimization reference
+https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Optimizing_canvas

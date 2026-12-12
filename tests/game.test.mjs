@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { legacyJingleBells as jingleBells } from './legacy-levels.mjs';
 import { GameSession } from '../.artifacts/unit/src/game/session.mjs';
+import { DIFFICULTIES } from '../.artifacts/unit/src/game/difficulty.mjs';
 import { GameScene } from '../.artifacts/unit/src/game/scene.mjs';
 import { FlightController, routePosition, routeTime } from '../.artifacts/unit/src/game/flight.mjs';
 import { MelodyMap } from '../.artifacts/unit/src/game/melody.mjs';
@@ -76,7 +77,7 @@ test('all members of a group render at the same crossing and disappear together'
   const game = new GameSession(level), scene = new GameScene(level, {});
   scene.resize(1280, 720); scene.update(0, 5, 1, false);
   const heads = [];
-  const ctx = new Proxy({}, { get: (_target, key) => key === 'createLinearGradient' ? () => ({ addColorStop() {} })
+  const ctx = new Proxy({}, { get: (_target, key) => (key === 'createLinearGradient' || key === 'createRadialGradient') ? () => ({ addColorStop() {} })
     : key === 'ellipse' ? (...args) => { if (args[2] === 7) heads.push(args); } : () => {} });
   scene.drawTiming(ctx, game, 5, true);
   assert.equal(heads.length, 3); assert.equal(new Set(heads.map(h => h[0])).size, 1);
@@ -91,7 +92,7 @@ test('gold notes retain their larger heads and show the points badge on desktop 
     const game = new GameSession(level), scene = new GameScene(level, {});
     scene.resize(width, height); scene.update(0, 5, 1, false);
     const labels = [], heads = [];
-    const ctx = new Proxy({}, { get: (_target, key) => key === 'createLinearGradient' ? () => ({ addColorStop() {} })
+    const ctx = new Proxy({}, { get: (_target, key) => (key === 'createLinearGradient' || key === 'createRadialGradient') ? () => ({ addColorStop() {} })
       : key === 'fillText' ? text => labels.push(text)
       : key === 'ellipse' ? (_x, _y, radius) => heads.push(radius) : () => {} });
     scene.drawTiming(ctx, game, 5, true);
@@ -103,14 +104,20 @@ test('gold notes retain their larger heads and show the points badge on desktop 
 test('rendered parallax speeds increase from distant trees through the village to foreground houses', async () => {
   const level = await chart();
   const scene = new GameScene(level, {});
-  const ctx = new Proxy({}, { get(target, key) { return target[key] ?? (() => {}); } });
+  let canvasDepth = 0;
+  const ctx = new Proxy({}, { get(target, key) {
+    if (key === 'createRadialGradient') return () => ({ addColorStop() {} });
+    return target[key] ?? (() => {});
+  } });
+  ctx.save = () => canvasDepth++; ctx.restore = () => canvasDepth--;
   for (const [w, h] of [[390, 844], [1280, 720], [1920, 1080]]) {
     scene.resize(w, h);
     const capture = time => {
       scene.update(0, time, 1, false);
       const trees = [], village = [];
       scene.tree = (_ctx, x, y, tree) => trees.push({ x, y, id: tree.id, layer: tree.layer });
-      ctx.translate = (x, y) => village.push({ x, y });
+      // Capture house placement, excluding transforms inside a window's glow.
+      ctx.translate = (x, y) => { if (canvasDepth === 1) village.push({ x, y }); };
       scene.drawLandscape(ctx);
       scene.drawVillage(ctx);
       return { trees, village, house: scene.house(level.notes[20], time) };
@@ -730,7 +737,7 @@ test('North Pole departure covers every destination until liftoff and fades befo
   const ctx = new Proxy({}, { get(target, key) {
     if (key in target) return target[key];
     if (key === 'fillText') return value => text.push(value);
-    if (key === 'createLinearGradient') return () => gradient;
+    if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => gradient;
     return () => {};
   }});
   for (const [w, h] of [[390, 844], [1280, 720]]) {
@@ -870,6 +877,85 @@ test('pointer X follows the lead halo and spans slower, cruise, and faster on de
   }
 });
 
+test('offscreen hints use shorter, dimmer warnings at higher difficulties across tempos and viewports', () => {
+  const profiles = Object.values(DIFFICULTIES);
+  assert.deepEqual(profiles.map(p => p.notePreviewSeconds), [.95, .75, .5, .35]);
+  assert.deepEqual(profiles.map(p => p.notePreviewOpacity), [.56, .44, .32, .24]);
+  for (const [width, height] of [[320, 720], [390, 844], [844, 390], [1280, 720], [1920, 1080]]) {
+    for (const profile of profiles) for (const rate of [profile.minRate, profile.cruiseRate, profile.maxRate]) {
+      const level = fixture([10]), game = new GameSession(level, undefined, profile), scene = new GameScene(level, {});
+      scene.resize(width, height);
+      scene.flight.phase = 'airborne'; scene.flight.horizontal = 1;
+      const entry = routeTime(routePosition(10) - (width + 14 - flightLayout(width).cruise) / scene.units);
+      assert(Math.abs(scene.noteX(level.notes[0], entry) - width - 14) < 1e-8);
+      const hint = seconds => {
+        const time = entry - seconds * rate;
+        scene.update(0, time, rate, false);
+        return scene.upcomingNote(game, time);
+      };
+      const window = profile.notePreviewSeconds;
+      assert.equal(hint(window + .01), null, 'no cue before the difficulty-specific warning window');
+      const early = hint(window * .8), middle = hint(window * .5), imminent = hint(.001);
+      assert(early && middle && imminent);
+      assert(early.brightness > 0 && early.brightness < middle.brightness);
+      assert(middle.brightness < imminent.brightness && imminent.brightness <= profile.notePreviewOpacity);
+      assert(imminent.brightness > profile.notePreviewOpacity * .98);
+      assert(middle.brightness < profile.notePreviewOpacity * .13, 'the cue stays faint until just before entry');
+      assert(Math.abs(middle.seconds - window * .5) < 1e-8, 'tempo converts song time to real reaction time');
+      assert(Math.abs(imminent.height - scene.flight.melody.height(level.notes[0])) <= .04);
+      assert.notEqual(imminent.height, scene.flight.melody.height(level.notes[0]), 'the hint does not give an exact aiming height');
+      assert.equal(hint(-.01), null, 'the actual note takes over when it enters');
+      assert.equal(game.resolved.size, 0, 'hints never collect or judge a note');
+      assert.equal(game.score, 0);
+    }
+  }
+});
+
+test('offscreen hints select the nearest unseen group and exclude resolved notes', () => {
+  const level = fixture([10, 10.4, 10.8]), game = new GameSession(level), scene = new GameScene(level, {});
+  scene.resize(390, 844); scene.flight.phase = 'airborne';
+  const entry = routeTime(routePosition(10) - (390 + 14 - flightLayout(390).cruise) / scene.units);
+  scene.update(0, entry - .2, 3, false);
+  assert.equal(scene.upcomingNote(game, entry - .2).note.id, 'note-0');
+  for (const judgment of ['perfect', 'good', 'roof', 'miss']) {
+    game.resolved.set('note-0', { judgment });
+    assert.equal(scene.upcomingNote(game, entry - .2).note.id, 'note-1');
+  }
+  game.resolved.set('note-1', { judgment: 'perfect' });
+  game.resolved.set('note-2', { judgment: 'perfect' });
+  assert.equal(scene.upcomingNote(game, entry - .2), null);
+});
+
+test('edge hints render one approximate glow without revealing chord targets or gold notes', () => {
+  for (const kind of ['fly', 'accent']) for (const [width, height] of [[390, 844], [1280, 720]]) {
+    const level = fixture([10], kind);
+    level.notes[0].voices = ['C6', 'E6', 'G6'].map(pitch => ({ pitch, duration: .5 }));
+    const game = new GameSession(level), scene = new GameScene(level, {});
+    scene.resize(width, height);
+    const entry = routeTime(routePosition(10) - (width + 14 - flightLayout(width).cruise) / scene.units);
+    const time = entry - .05;
+    scene.update(0, time, 1, false);
+    const rings = [], labels = [], fills = [], positions = [], colors = [], state = {};
+    const ctx = new Proxy(state, { get: (target, key) => target[key] ??
+      ((key === 'createLinearGradient' || key === 'createRadialGradient') ? () => ({ addColorStop: (_at, color) => colors.push(color) })
+      : key === 'arc' ? (x, y, radius) => rings.push({ x, y, radius, color: target.strokeStyle, alpha: target.globalAlpha })
+      : key === 'fillRect' ? () => fills.push({ alpha: target.globalAlpha })
+      : key === 'translate' ? (x, y) => positions.push({ x, y })
+      : key === 'fillText' ? text => labels.push(text) : () => {}) });
+    scene.drawTiming(ctx, game, time, false);
+    assert.equal(fills.length, 0);
+    scene.drawUpcomingNote(ctx, game, time);
+    assert.equal(fills.length, 1, 'one broad glow even for a chord');
+    assert.equal(rings.length, 0); assert.equal(labels.length, 0, 'no target rings, arrows or labels');
+    assert.deepEqual(colors, ['#b6c8c2', '#b6c8c200'], 'ordinary and gold notes use the same muted glow');
+    assert.deepEqual(positions, [{ x: width, y: scene.upcomingNote(game, time).height * height }]);
+    assert(fills[0].alpha > .15 && fills[0].alpha <= DIFFICULTIES.normal.notePreviewOpacity);
+    const frozen = scene.upcomingNote(game, time);
+    scene.update(2, time, 1, false);
+    assert.deepEqual(scene.upcomingNote(game, time), frozen, 'paused hints freeze with the notes');
+  }
+});
+
 test('rendered notes stay fixed during steering and match foreground house travel at every tempo', () => {
   const level = fixture([5, 5.04, 5.08], 'fly');
   const game = new GameSession(level);
@@ -880,7 +966,7 @@ test('rendered notes stay fixed during steering and match foreground house trave
   const gradient = { addColorStop() {} };
   const ctx = new Proxy({}, { get(target, key) {
     if (key in target) return target[key];
-    if (key === 'createLinearGradient') return () => gradient;
+    if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => gradient;
     if (key === 'ellipse') return (x, _y, radius) => { if (radius === 7) heads.push(x); };
     return () => {};
   }});
@@ -930,7 +1016,7 @@ test('misses and roof hits remain rendered behind the lead until they leave the 
     game.advance(4.9, y); game.advance(5.3, y);
     assert.equal(game.resolved.get(level.notes[0].id).judgment, judgment);
     let heads = [];
-    const ctx = new Proxy({}, { get: (_target, key) => key === 'createLinearGradient' ? () => ({ addColorStop() {} })
+    const ctx = new Proxy({}, { get: (_target, key) => (key === 'createLinearGradient' || key === 'createRadialGradient') ? () => ({ addColorStop() {} })
       : key === 'ellipse' ? (x, _y, radius) => { if (radius === 7) heads.push(x); } : () => {} });
     for (const time of [5.3, 5.6, 5.9]) {
       heads = []; scene.drawTiming(ctx, game, time, true);
@@ -978,7 +1064,7 @@ test('moving the rendered lead back through a visible miss collects it and clear
     const hits = game.advance(5.33, y, 1, scene.encounterTime(5.33));
     assert.equal(hits.length, 1); assert.equal(hits[0].judgment, 'good');
     let heads = 0;
-    const ctx = new Proxy({}, { get: (_target, key) => key === 'createLinearGradient' ? () => ({ addColorStop() {} })
+    const ctx = new Proxy({}, { get: (_target, key) => (key === 'createLinearGradient' || key === 'createRadialGradient') ? () => ({ addColorStop() {} })
       : key === 'ellipse' ? (_x, _y, radius) => { if (radius === 7) heads++; } : () => {} });
     scene.drawTiming(ctx, game, 5.33, true);
     assert.equal(heads, 0, 'a collected return must disappear like any successful note');
@@ -1008,7 +1094,7 @@ test('collected notes burst into falling snowflakes, freeze on pause and clear o
     scene.addDrop(hit);
     assert.equal(scene.noteFlakes.length, kind === 'accent' ? 56 : 22);
     let heads = 0, flakes = 0;
-    const ctx = new Proxy({}, { get: (_target, key) => key === 'createLinearGradient' ? () => ({ addColorStop() {} })
+    const ctx = new Proxy({}, { get: (_target, key) => (key === 'createLinearGradient' || key === 'createRadialGradient') ? () => ({ addColorStop() {} })
       : key === 'ellipse' ? (_x, _y, radius) => { if (radius === 7 || radius === 9) heads++; }
       : key === 'translate' ? () => { flakes++; } : () => {} });
     scene.drawTiming(ctx, game, 5, true); assert.equal(heads, 0, 'collected note is replaced by its flakes');
@@ -1037,7 +1123,7 @@ test('hitting any chord member bursts snow from every rendered head on phones an
       const game = new GameSession(level), scene = new GameScene(level, {});
       scene.resize(width, height); scene.update(0, 5, 1, false);
       let heads = [];
-      const ctx = new Proxy({}, { get: (_target, key) => key === 'createLinearGradient' ? () => ({ addColorStop() {} })
+      const ctx = new Proxy({}, { get: (_target, key) => (key === 'createLinearGradient' || key === 'createRadialGradient') ? () => ({ addColorStop() {} })
         : key === 'ellipse' ? (x, y, radius) => { if (radius === 7 || radius === 9) heads.push({ x, y }); } : () => {} });
       scene.drawTiming(ctx, game, 5, true);
       assert.equal(heads.length, 3);
@@ -1247,7 +1333,7 @@ test('pause freezes secondary motion and rendering; restart and resize remove st
   const calls = [];
   const ctx = new Proxy({}, { get: (_, key) => (...args) => {
     calls.push([key, ...args]);
-    if (key === 'createLinearGradient') return { addColorStop(...stops) { calls.push(['stop', ...stops]); } };
+    if (key === 'createLinearGradient' || key === 'createRadialGradient') return { addColorStop(...stops) { calls.push(['stop', ...stops]); } };
   }});
   const snapshot = () => {
     calls.length = 0; santa.draw(ctx, { x: 0, y: 0 });

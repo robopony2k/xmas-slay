@@ -87,7 +87,7 @@ export function compileWorld(songs: readonly Carol[] = carols, definitions = cha
   const key = `${WORLD_EDITION}-${SCORE_VERSION}-lead-${chapters.map(c => `${c.id}:${c.song.id}:${c.song.score.sha256}`).join("|")}`;
   const first = chapters[0].song;
   const level: PlayableCarol = { ...first, id: WORLD_EDITION, title: "World Journey", duration: start, notes,
-    fixedNotation: false, challenge: { key, songId: WORLD_EDITION, label: "World Journey · Arranged melody", selection: DEFAULT_SELECTION },
+    fixedNotation: false, challenge: { key, songId: WORLD_EDITION, label: "World Journey · Arranged melody · Normal", difficulty: "normal", selection: DEFAULT_SELECTION },
     backing: { label: "World Journey · source ensembles", events: [], performance: { duration: start, intro: 0,
       bpm: first.bpm, tracks, notes: automatic.sort((a, b) => a.time - b.time) } } };
   validateLevel(level);

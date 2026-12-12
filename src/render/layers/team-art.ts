@@ -145,18 +145,39 @@ export function drawSleighArt(ctx: CanvasRenderingContext2D, p: TeamPalette, lea
   arm = santaThrowArm(Infinity), goldPresent = false): void {
   // The runner's contact curve is unchanged, keeping grounded placement exact.
   ctx.strokeStyle = p.runner; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-24, 4);
-  ctx.quadraticCurveTo(-6, 8, 16, 6); ctx.quadraticCurveTo(30, 4, 36, -4); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(36, -4); ctx.bezierCurveTo(41, -12, 31, -15, 29, -9); ctx.stroke();
-  line(ctx, p.runner, 1.8, [-14, -2, -12, 5]); line(ctx, p.runner, 1.8, [13, -3, 17, 5.7]);
-  line(ctx, p.shade, 2, [-19, -3, 23, -3]);
+  ctx.quadraticCurveTo(-6, 8, 16, 6); ctx.quadraticCurveTo(26, 4, 31, -4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(31, -4); ctx.bezierCurveTo(35, -11, 27, -13, 25, -8); ctx.stroke();
+  line(ctx, p.runner, 1.8, [-18, -3, -16, 5]); line(ctx, p.runner, 1.8, [12, -3, 16, 6]);
+  line(ctx, p.shade, 2, [-22, -3, 20, -3]);
 
-  // Sack rocks independently behind the seat.
-  ctx.save(); ctx.translate(-17, -13); ctx.rotate(-lean * .65);
-  ellipse(ctx, p.bag, -1, -4, 10, 11, -.2);
-  ctx.strokeStyle = p.light; ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(-7, -11);
-  ctx.quadraticCurveTo(-11, -5, -7, 1); ctx.stroke();
-  line(ctx, p.sleighTrim, 1.3, [-3, -14, 2, -14]);
-  ellipse(ctx, p.bag, 0, -16, 3, 3, .3); ctx.restore();
+  // The far rim and dark well put the seat and cargo inside the body.
+  ctx.fillStyle = p.shade; ctx.beginPath(); ctx.moveTo(-27, -23);
+  ctx.bezierCurveTo(-21, -24, -19, -18, -12, -18); ctx.lineTo(9, -18);
+  ctx.quadraticCurveTo(17, -18, 24, -19); ctx.lineTo(19, -8);
+  ctx.lineTo(-22, -8); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = p.sleighTrim; ctx.lineWidth = .85; ctx.beginPath();
+  ctx.moveTo(-26, -23); ctx.quadraticCurveTo(-20, -21, -12, -18);
+  ctx.lineTo(9, -18); ctx.quadraticCurveTo(18, -18, 24, -19); ctx.stroke();
+
+  // A heavy, pear-shaped sack rests in the rear well. Rock about its base so
+  // the load stays planted; the gathered mouth sits within Santa's reach.
+  ctx.save(); ctx.translate(-16, -10); ctx.rotate(-lean * .35);
+  ctx.fillStyle = p.bag; ctx.beginPath(); ctx.moveTo(-1, -20);
+  ctx.bezierCurveTo(-4, -18, -9, -15, -9, -8);
+  ctx.bezierCurveTo(-10, -1, -7, 2, 0, 2);
+  ctx.bezierCurveTo(7, 2, 10, -1, 9, -8);
+  ctx.bezierCurveTo(8, -14, 4, -18, 2, -20); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = p.bag; ctx.beginPath(); ctx.moveTo(-1, -20);
+  ctx.lineTo(-4, -24); ctx.quadraticCurveTo(-1, -23, 0, -25);
+  ctx.quadraticCurveTo(2, -23, 5, -23); ctx.lineTo(2, -20); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = p.light; ctx.lineWidth = .65; ctx.beginPath(); ctx.moveTo(-3, -17);
+  ctx.bezierCurveTo(-7, -13, -8, -8, -6, -4); ctx.stroke();
+  ctx.strokeStyle = p.shade; ctx.lineWidth = .6; ctx.beginPath(); ctx.moveTo(2, -17);
+  ctx.quadraticCurveTo(6, -12, 6, -7); ctx.stroke();
+  line(ctx, p.sleighTrim, 1.1, [-2, -20, 3, -20]);
+  ctx.strokeStyle = p.sleighTrim; ctx.lineWidth = .65; ctx.beginPath(); ctx.moveTo(2, -20);
+  ctx.quadraticCurveTo(6, -21, 5, -18); ctx.quadraticCurveTo(4, -17, 2, -20);
+  ctx.lineTo(4, -16); ctx.stroke(); ctx.restore();
   ellipse(ctx, p.shade, -3, -14, 8, 3);
   line(ctx, p.sleighTrim, 2, [-10, -12, -10, -21, -5, -21]);
 
@@ -201,16 +222,19 @@ export function drawSleighArt(ctx: CanvasRenderingContext2D, p: TeamPalette, lea
   }
   ctx.restore();
 
-  const paint = ctx.createLinearGradient(0, -18, 0, 0);
+  const paint = ctx.createLinearGradient(0, -22, 0, 0);
   paint.addColorStop(0, p.santa); paint.addColorStop(.4, p.sleigh); paint.addColorStop(1, p.shade);
-  ctx.fillStyle = paint; ctx.beginPath(); ctx.moveTo(-23, -21);
-  ctx.bezierCurveTo(-16, -24, -21, -11, -8, -12); ctx.lineTo(10, -12);
-  ctx.bezierCurveTo(20, -12, 17, -21, 26, -19); ctx.quadraticCurveTo(23, -12, 25, -8);
-  ctx.quadraticCurveTo(23, 0, 12, 0); ctx.lineTo(-15, 0);
-  ctx.quadraticCurveTo(-23, -2, -23, -21); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = paint; ctx.beginPath(); ctx.moveTo(-28, -23);
+  ctx.bezierCurveTo(-23, -25, -24, -15, -14, -14);
+  ctx.quadraticCurveTo(-4, -13, 8, -14);
+  ctx.bezierCurveTo(17, -15, 18, -21, 25, -21);
+  ctx.quadraticCurveTo(21, -15, 22, -10);
+  ctx.bezierCurveTo(22, -4, 17, -1, 10, -1); ctx.lineTo(-16, -1);
+  ctx.bezierCurveTo(-24, -1, -27, -9, -28, -23); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = p.sleighTrim; ctx.lineWidth = 1.25; ctx.stroke();
-  ctx.strokeStyle = p.rim; ctx.lineWidth = .65; ctx.beginPath(); ctx.moveTo(-21, -20);
-  ctx.quadraticCurveTo(-18, -10, -8, -10); ctx.lineTo(10, -10); ctx.quadraticCurveTo(19, -11, 24, -18); ctx.stroke();
+  ctx.strokeStyle = p.rim; ctx.lineWidth = .65; ctx.beginPath(); ctx.moveTo(-26, -22);
+  ctx.bezierCurveTo(-23, -17, -23, -12, -14, -12);
+  ctx.quadraticCurveTo(-3, -11, 8, -12); ctx.quadraticCurveTo(18, -13, 23, -20); ctx.stroke();
   // A single small brass flourish remains legible without busy ornament.
   ctx.strokeStyle = p.sleighTrim; ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(-13, -5);
   ctx.bezierCurveTo(-6, -10, -2, -1, 5, -6); ctx.bezierCurveTo(8, -9, 2, -9, 3, -6); ctx.stroke();

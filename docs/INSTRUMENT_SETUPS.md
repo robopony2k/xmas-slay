@@ -1,6 +1,8 @@
-# Per-song instrument setups
+# Developer instrument setups
 
-On the ready screen, select a carol and click **Review song & instruments**. The panel
+Opt in with `/xmas-slay/?dev=1`, open **Single Song**, then click
+**Developer: review & instruments** (or use **Developer instruments** on home).
+These tools are absent from normal navigation. The panel
 shows tempo, time signature, route duration and source note count. Each part
 shows its instrument, musical role, note count and pitch range.
 
@@ -67,7 +69,8 @@ song. Copy it into `src/config/instrument-defaults.json` and build the game to s
 the reviewed defaults. Export includes saved defaults, with configured bundled
 defaults or arranged melody for songs you have not saved; unsaved checkbox drafts
 are not exported. No shipped instrument choices have been changed by adding the
-reviewer. Personal choices still take precedence for returning players.
+reviewer. In developer mode, personal choices take precedence. Normal play
+always uses the bundled defaults and ignores browser-saved choices and defaults.
 
 Both browser and bundled defaults contain the full MIDI source hash and are
 validated against that song's pitched tracks. Invalid or changed-source settings
@@ -84,6 +87,7 @@ Each setup has its own identity containing:
 2. Scoring version and arrangement-rule version.
 3. Whether Arranged melody is included.
 4. A canonical set of selected MIDI track IDs.
+5. Difficulty and its tuning revision (Normal retains its existing released key).
 
 Checkbox order and repeated IDs cannot create duplicate identities. Choosing a
 different setup or a different source edition produces a separate identity.
@@ -91,10 +95,16 @@ The completed run captures that identity before score submission; later
 selection changes cannot redirect it to another board. All five online periods
 use the same captured setup identity.
 
-**Your scores** lists separate bests for completed setups and the currently
-chosen setup for each song. The combined personal total sums these setup bests;
-it is not an online ranking. **Online top 10 → Playable parts** lets you view
-your current setup, the default, and setups completed on this browser.
+**Your scores** lists released default bests for each song at the selected difficulty.
+The total excludes custom setups. Developer mode additionally lists custom
+local bests, explicitly marked as local-only. Christmas Eve has a separate local
+best for each difficulty. The difficulty tabs filter both personal and online scores;
+online rankings always use bundled defaults.
+
+Submission checks the completed challenge against `defaultSelection(song)` both
+in the panel and before any API request. Developer mode and browser-saved defaults
+cannot bypass this. Stored historical custom scores are preserved, never relabelled
+as default scores. Later instrument changes cannot change a completed run's identity.
 
 The current local namespace is `xmas-slay:scores:v3`, with return pickups scored
 as late deliveries. Earlier v1 and v2 saves remain in
@@ -117,20 +127,16 @@ leaderboard. An uncreated board reports that setup's leaderboard is unavailable.
 Generate concrete LootLocker board definitions without making any API calls:
 
 ```sh
-# All nine default melody setups, five periods each:
+# All nine released default setups, four difficulties and five periods each:
 node scripts/leaderboard-plan.mjs
 
-# Jingle Bells, both piano hands instead of the arranged melody:
-node scripts/leaderboard-plan.mjs --song jingle-bells --tracks 3,4 --no-lead --output .artifacts/piano-boards.json
-
-# Add chosen parts to the arranged melody:
-node scripts/leaderboard-plan.mjs --song jingle-bells --tracks 3,4
+# One song, using its released default across all difficulties:
+node scripts/leaderboard-plan.mjs --song jingle-bells
 ```
 
-Track IDs are the zero-based IDs in the source performance's `tracks` array.
-Use `--challenge <key>` to generate definitions for a known setup identity.
-The script bundles the actual game identity functions, so definitions and
-browser requests use identical keys. It creates only a local reviewable JSON
+`--challenge` accepts a current released default challenge key. Custom setup
+arguments are rejected; no custom submission boards are generated. The script
+uses the actual game identity functions and writes only a local reviewable JSON
 file, by default `.artifacts/leaderboard-plan.json`.
 
 For each definition, create a **Player** leaderboard in the LootLocker console
@@ -144,9 +150,8 @@ and [create-board API](https://ref.lootlocker.com/admin/api-5291249).
 
 Configure the public Game API key in `src/config/leaderboards.json` and use the
 matching development/production environment. Admin tokens and server keys belong
-only in management tools, not in the browser configuration. New custom setups
-need their own board definitions activated in that environment. The game does
-not create thousands of possible combinations from an unprivileged browser.
+only in management tools, not in the browser configuration. Activate only the
+released default boards. Custom developer setups are local-only.
 
 ## Checks
 
@@ -157,3 +162,14 @@ periods, immutable submission identity, and actual app edit/cancel/apply flows.
 Playback, grouped scoring, and desktop/phone canvas rendering are exercised for
 solo parts and combined setups. Network API checks use a fake service; no live
 LootLocker account or boards have been configured by these tests.
+
+## Difficulty boards
+
+The default board plan now generates four difficulties for each song, each with
+five periods (180 definitions for nine songs). Use `--difficulty normal` to
+regenerate only existing Normal boards, or `--song jingle-bells --difficulty expert`
+for five Expert definitions. `--challenge` selects one exact challenge and cannot
+be combined with `--difficulty`. Generated JSON includes the difficulty and label.
+The script writes local definitions only; it does not create hosted boards.
+Normal retains existing keys; other modes include `difficulty1` and their mode ID.
+Released instrument defaults remain the only setups eligible for online submission.

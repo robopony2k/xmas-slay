@@ -34,7 +34,7 @@ clouds: # Moonlit banks; recycle offscreen and scroll left behind the hills
   maxSpeed: 0
   minWidth: 180
   maxWidth: 330
-  alpha: 0.3              # overall opacity
+  alpha: 0.3              # moonlit contrast; cloud bodies remain opaque
   color: "#718aa5"
   lobeCountMin: 5
   lobeCountMax: 8

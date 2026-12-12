@@ -93,8 +93,8 @@ test('every house style renders bounded finite artwork with simpler distant deta
         assert.equal(rec.depth(), 0); recordings.push(rec.calls); colors.push(rec.colors);
       }
       assert(recordings[3].length < recordings[0].length, 'village detail must be reduced');
-      // Successful deliveries change light/colour only, never the architectural geometry.
-      assert.deepEqual(recordings[0], recordings[2]);
+      // Successful deliveries add window glow to the same house shape.
+      assert(recordings[2].length > recordings[0].length);
       assert.deepEqual(recordings[0], recordings[1]);
       assert.notDeepEqual(colors[0], colors[1], 'the active receiver is highlighted');
       assert.notDeepEqual(colors[0], colors[2], 'delivered houses have warmer windows and completed trim');

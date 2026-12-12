@@ -13,12 +13,13 @@ export const audioMarkup = `<section id="audio-panel" class="audio-panel" aria-l
 </section>`;
 
 export class AudioPanel {
+  private opener: HTMLElement | null = null;
   private $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   constructor(private readonly transport: MusicTransport, private readonly preferences: AudioPreferences) {
     this.$("audio-panel").hidden = true;
     transport.setMix(preferences.load());
     transport.addEventListener("mixchange", () => { preferences.save(transport.mix); this.refresh(); });
-    this.$("audio-button").addEventListener("click", () => this.open ? this.close() : this.show());
+    for (const id of ["audio-button", "menu-sound"]) this.$(id).addEventListener("click", () => this.open ? this.close() : this.show(this.$(id)));
     this.$("audio-close").addEventListener("click", () => this.close());
     this.$("audio-reset").addEventListener("click", () => transport.setMix(normalizeMix()));
     for (const channel of AUDIO_CHANNELS) {
@@ -38,13 +39,14 @@ export class AudioPanel {
     this.refresh();
   }
   get open(): boolean { return !this.$("audio-panel").hidden; }
-  show(): void {
-    this.$("audio-panel").hidden = false; this.$("audio-button").setAttribute("aria-expanded", "true");
+  show(opener = this.$("audio-button")): void {
+    this.opener = opener;
+    this.$("audio-panel").hidden = false; opener.setAttribute("aria-expanded", "true");
     this.$("audio-master").focus({ preventScroll: true });
   }
-  close(): void {
-    this.$("audio-panel").hidden = true; this.$("audio-button").setAttribute("aria-expanded", "false");
-    this.$("audio-button").focus({ preventScroll: true });
+  close(restoreFocus = true): void {
+    this.$("audio-panel").hidden = true; this.opener?.setAttribute("aria-expanded", "false");
+    if (restoreFocus) this.opener?.focus({ preventScroll: true });
   }
   private refresh(): void {
     const mix = this.transport.mix;

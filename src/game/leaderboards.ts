@@ -1,4 +1,6 @@
 import { browserStorage, validScore } from "./personal-scores";
+import { defaultChallenge } from "./arrangement";
+import { carols } from "./levels";
 
 export const periods = ["today", "week", "month", "year", "all-time"] as const;
 export type Period = typeof periods[number];
@@ -87,6 +89,7 @@ export class Leaderboards {
 
   async submit(run: CompletedRun, name: string): Promise<{ failed: number; expired: number }> {
     const { levelId, score, completedAt } = run; // Lock the completed challenge before any asynchronous work.
+    if (!defaultChallenge(carols, levelId)) throw new Error("Developer setup — local score only. Play the released default to submit.");
     name = name.trim();
     if (!name || name.length > 24 || /[\u0000-\u001f\u007f]/.test(name)) throw new Error("Choose a display name of 1–24 characters.");
     if (!validScore(score)) throw new Error("This run has no valid score to submit.");

@@ -2,6 +2,7 @@ import { BaseLayer, Vector2 } from "./base";
 import { clamp, mulberry32, noise1d, shadeColor, smoothBins, toRgba } from "./utils";
 import { snowContext, TREE_SNOW_BINS, SNOW_DEFAULT_MAX_DEPTH } from "./snowState";
 import { mouseWind, windConfig } from "./wind";
+import { drawFestiveLight } from "../ambient";
 
 export interface TreesOptions {
   seed?: number;
@@ -329,63 +330,10 @@ export class ForegroundTreesLayer extends BaseLayer {
 
       // festive lights
       if (tree.lights.length) {
-        ctx.save();
-        ctx.globalCompositeOperation = "lighter";
         for (const light of tree.lights) {
-          const flicker = Math.sin(this.time * light.speed + light.phase) * 0.35 + 0.65;
-          const alpha = clamp(0, 1.2, light.baseIntensity * flicker * 1.1);
-          if (alpha < 0.1) continue;
-          const popColor = shadeColor(light.color, 1.05);
-          const popRgba = (value: number) =>
-            popColor.startsWith("rgb(")
-              ? popColor.replace("rgb(", "rgba(").replace(")", `, ${value})`)
-              : toRgba(popColor, value);
-          const washRadius = 11;
-          const wash = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, washRadius);
-          wash.addColorStop(0, popRgba(alpha * 0.12));
-          wash.addColorStop(1, popRgba(0));
-          ctx.fillStyle = wash;
-          ctx.beginPath();
-          ctx.arc(light.x, light.y, washRadius, 0, Math.PI * 2);
-          ctx.fill();
-          // soft halo
-          const haloRadius = 7;
-          const grad = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, haloRadius);
-          grad.addColorStop(0, popRgba(alpha * 0.38));
-          grad.addColorStop(1, popRgba(0));
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(light.x, light.y, haloRadius, 0, Math.PI * 2);
-          ctx.fill();
-
-          // core bulb
-          ctx.save();
-          ctx.globalCompositeOperation = "source-over";
-          ctx.fillStyle = popRgba(alpha);
-          ctx.beginPath();
-          ctx.arc(light.x, light.y, 2.6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-
-          // subtle cross flare with rare stronger pulses
-          const pulse = Math.max(0, Math.sin(this.time * light.speed * 1.6 + light.phase * 1.7));
-          const sparkle = pulse * pulse;
-          const flareAlpha = clamp(0, 1, alpha * (sparkle * 1.4 - 0.18));
-          if (flareAlpha > 0.18) {
-            ctx.save();
-            ctx.strokeStyle = popRgba(flareAlpha);
-            ctx.lineWidth = 1;
-            const len = 7;
-            ctx.beginPath();
-            ctx.moveTo(light.x - len, light.y - len);
-            ctx.lineTo(light.x + len, light.y + len);
-            ctx.moveTo(light.x - len, light.y + len);
-            ctx.lineTo(light.x + len, light.y - len);
-            ctx.stroke();
-            ctx.restore();
-          }
+          drawFestiveLight(ctx, light.x, light.y, 2.6, light.color,
+            this.time * light.speed, Math.floor(light.phase * 10000), light.baseIntensity * 1.1);
         }
-        ctx.restore();
       }
       ctx.restore();
     }

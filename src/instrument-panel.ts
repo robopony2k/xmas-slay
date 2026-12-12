@@ -21,7 +21,7 @@ export function instrumentsMarkup(songs: readonly Carol[]): string {
     <div class="instrument-defaults"><button id="instruments-load-default" class="quiet-button">Load song default</button><button id="instruments-save-default" class="quiet-button">Save as song default</button><button id="instruments-export" class="quiet-button">Export all defaults</button></div>
     <p id="instrument-default-status" class="small-note" role="status" aria-live="polite">Defaults are saved in this browser. Export them to include in the game.</p>
     <div id="instrument-export-panel" hidden><label for="instrument-export-json" class="small-note">All song defaults — copy into src/config/instrument-defaults.json to ship these setups.</label><textarea id="instrument-export-json" readonly rows="5" spellcheck="false"></textarea></div>
-    <p class="small-note">Each playable setup has its own personal best and leaderboard.</p>
+    <p class="small-note">Developer setups keep local personal bests. Only the released default setup can submit online scores.</p>
     <div class="instrument-actions"><button id="instruments-default" class="text-button">Melody preset</button><button id="instruments-cancel" class="quiet-button">Cancel</button><button id="instruments-apply" class="primary-button">Use these parts</button></div>
   </dialog>`;
 }

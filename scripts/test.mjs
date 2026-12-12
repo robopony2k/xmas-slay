@@ -28,6 +28,7 @@ async function compile(relative) {
 }
 for (const file of ['src/main.ts', 'src/game/orchestra-core.ts', 'src/game/soundfont-sink.ts', 'src/game/orchestra-worklet.ts']) await compile(file);
 await import(pathToFileURL(resolve('tests/game.test.mjs')).href);
+await import(pathToFileURL(resolve('tests/spirit.test.mjs')).href);
 await import(pathToFileURL(resolve('tests/audio.test.mjs')).href);
 await import(pathToFileURL(resolve('tests/audio-mix.test.mjs')).href);
 await import(pathToFileURL(resolve('tests/score.test.mjs')).href);
@@ -41,6 +42,11 @@ await import(pathToFileURL(resolve('tests/review-audio.test.mjs')).href);
 await import(pathToFileURL(resolve('tests/campaign.test.mjs')).href);
 await import(pathToFileURL(resolve('tests/journey.test.mjs')).href);
 await import(pathToFileURL(resolve('tests/cottages.test.mjs')).href);
+await import(pathToFileURL(resolve('tests/ambient.test.mjs')).href);
 await import(pathToFileURL(resolve('tests/vegetation.test.mjs')).href);
 await import(pathToFileURL(resolve('tests/landmarks.test.mjs')).href);
 await import(pathToFileURL(resolve('tests/app.test.mjs')).href);
+await import(pathToFileURL(resolve('tests/menu.test.mjs')).href);
+await import(pathToFileURL(resolve('tests/score-panel.test.mjs')).href);
+
+await import(pathToFileURL(resolve('tests/difficulty.test.mjs')).href);

@@ -36,7 +36,7 @@
   const region = $('region'), size = $('size'), state = $('state');
   region.innerHTML = '<option value="">Solo carols · winter cottages</option>' + chapterDefinitions.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
   const study = $('study').getContext('2d'), game = $('game').getContext('2d'), sheet = $('sheet').getContext('2d');
-  let scene, session, time = 11, paused = false;
+  let scene, session, time = 11, effectsTime = 0, paused = false;
   function ground(ctx, x, y, width, snow) {
     ctx.fillStyle = snow ? '#566f7a' : '#34544e'; ctx.fillRect(x, y, width, 40);
     ctx.strokeStyle = snow ? '#a1b8bd' : '#697c65'; ctx.lineWidth = 1;
@@ -55,7 +55,7 @@
       const house = cottageShape(seed, scale, single);
       const cx = x + width * (i + .5) / profile.styles.length + house.width * .14;
       ctx.save(); ctx.translate(cx, y + height - 33);
-      drawCottage(ctx, house, i, feedback === 'delivered', feedback === 'active', false, snow); ctx.restore();
+      drawCottage(ctx, house, i, feedback === 'delivered', feedback === 'active', false, snow, effectsTime); ctx.restore();
       ctx.fillStyle = '#cfceb7'; ctx.font = '12px system-ui'; ctx.textAlign = 'center';
       ctx.fillText(profile.styles[i].label, x + width * (i + .5) / profile.styles.length, y + height - 10);
     }
@@ -64,22 +64,25 @@
     const chapter = chapterDefinitions.find(c => c.id === region.value);
     const level = carols.find(song => song.id === (chapter?.songId ?? 'jingle-bells'));
     scene = new GameScene(level, {}); scene.setRegion(chapter?.scenery ?? null);
-    session = new GameSession(level); time = level.notes[Math.min(8, level.notes.length - 1)].time;
+    session = new GameSession(level); time = level.notes[Math.min(8, level.notes.length - 1)].time; effectsTime = 0;
     const [w,h] = size.value.split(',').map(Number); $('game').width = w; $('game').height = h; scene.resize(w,h);
     Object.assign(scene.flight, { phase:'airborne', groundBlend:0, height:.42 });
-    samples(study, chapter, 0, 0, 960, 260, 1.7, state.value);
+    drawStudies();
   }
-  chapterDefinitions.forEach((chapter, i) => {
-    const x = i % 2 * 600, y = Math.floor(i / 2) * 280;
-    samples(sheet, chapter, x, y, 600, 280, 1.6, 'normal');
-    sheet.fillStyle = '#d8c7a5'; sheet.font = '19px Georgia'; sheet.textAlign = 'left'; sheet.fillText(chapter.name, x + 20, y + 28);
-  });
+  function drawStudies() {
+    samples(study, chapterDefinitions.find(c => c.id === region.value), 0, 0, 960, 260, 1.7, state.value);
+    chapterDefinitions.forEach((chapter, i) => {
+      const x = i % 2 * 600, y = Math.floor(i / 2) * 280;
+      samples(sheet, chapter, x, y, 600, 280, 1.6, 'normal');
+      sheet.fillStyle = '#d8c7a5'; sheet.font = '19px Georgia'; sheet.textAlign = 'left'; sheet.fillText(chapter.name, x + 20, y + 28);
+    });
+  }
   region.onchange = reset; size.onchange = reset; state.onchange = reset; $('restart').onclick = reset;
   $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Play' : 'Pause'; $('pause').setAttribute('aria-pressed', String(paused)); };
   reset(); let last = performance.now();
   function frame(now) {
     const dt = Math.min(.05, (now - last) / 1000); last = now;
-    if (!paused) time += dt;
+    if (!paused) { time += dt; effectsTime += dt; drawStudies(); }
     if (time > scene.level.duration - 2) reset();
     scene.update(dt, time, 1, !paused);
     // Visual feedback only; this study never schedules audio or alters scores.

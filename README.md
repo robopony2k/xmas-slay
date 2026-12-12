@@ -8,15 +8,30 @@ passing village together, without transposing the instruments.
 
 ## Play
 
-Choose **World Journey** on the ready screen to explore a twelve-stop world map,
+The next offscreen note has a faint glow at the right edge showing its general
+height. It brightens briefly before entry: 0.95 seconds on Easy, 0.75 on Normal,
+0.5 on Hard and 0.35 on Expert, adjusted for flight speed. Higher difficulties
+also dim the glow. It does not reveal exact pitches, chord targets or gold notes.
+
+Choose **Christmas Eve** on the main menu to explore a twelve-stop world map,
 then **Begin world flight**. The campaign runs continuously for approximately
-20:51 at cruise speed including travel, using bundled songs as placeholders for five future
+20:51 at Normal cruise speed including travel, using bundled songs as placeholders for five future
 regional arrangements. Inspecting a map stop does not change the starting point.
 You take off once from Santa’s North Pole workshop, then reach the Pacific and travel through all twelve chapters, with
 regional scenery, current/next destination labels and an overall progress strip.
 
 Spirit, streaks, precision and speed history continue across borders. There are
 no chapter retries or skips; misses affect the score but never stop the journey.
+The 2×, 4× and 8× Spirit tiers visibly charge Santa, the sleigh and reindeer,
+with attached glow and independently pulsing translucent energy. Musical notes
+and stars launch only from the sleigh, spreading farther and faster at higher
+tiers while flight leaves the cheer behind. The lead receiver stays clear;
+1× cruise emits nothing. Smaller screens use fewer cheer particles, and reduced
+motion keeps the glow steady. The Spirit meter gradually warms the team's
+colours toward the next tier; once charged, it also builds glow and cheer
+strength. Earning a tier starts its effects immediately, while losses fade
+quickly to the lower appearance. Collect 5, 15 and 30 consecutive deliveries to
+reach the three charged tiers; a miss or roof contact drops one tier.
 Pause or audio interruption freezes the flight. **End world flight** abandons the
 attempt; reloading also ends it. One final score and each chapter's delivery
 accuracy appear at the end. World personal bests save separately from carol and
@@ -39,30 +54,59 @@ at one quarter of the farthest hills' speed and dissolve between destinations.
 The scenery study includes all 24 original landmark silhouettes and a chapter
 gallery for reviewing their placement behind the hills, clouds and notation.
 
-For an individual song, use **Play a carol instead** on the map or the normal
-carol picker. Its instrument settings and scores remain independent.
+For an individual song, choose **Single Song** from the main menu. **How to Play**
+opens four animated lessons with optional sound. **High Scores** includes default-setup
+song bests and the separate local Christmas Eve best. **Credits & Licenses** and
+**Sound** are available below the four choices; the player bar appears during setup/play.
 
 Run `npm run dev` from this folder, then open the URL Vite prints, normally
-**http://localhost:5173/xmas-slay/**. Choose a song from **Choose your carol**,
+**http://localhost:5173/xmas-slay/**. Open **Single Song**, choose a carol,
 then click **Take flight** to play. The picker shows duration, target count, and
 cruise tempo. **Choose another carol** on pause or results returns to selection,
 clearing the run while keeping volume and mute. Replay keeps the current song.
 Use Vite instead of VS Code's **Go Live**: this project needs TypeScript compilation.
 
-Click **Playable instruments** for the selected song to inspect each part's
-instrument, role, note count and range. Keep the arranged melody and add parts,
-or switch it off to play your chosen piano, strings, bass or other pitched parts.
-Drums stay automatic. The target-count preview updates before you apply; each
-song remembers its choice. Each setup has separate personal bests and leaderboard
-keys. The [instrument setup guide](docs/INSTRUMENT_SETUPS.md) explains comparison
-rules and the remaining LootLocker board activation (the Game API key is not yet
-configured).
+Instrument selection and whole-song review are hidden developer tools. Add
+`?dev=1` to the game URL, then open **Developer instruments**. Normal players
+always use the released per-song defaults, ignoring saved developer choices.
+Custom setups retain local bests, but only runs matching the bundled defaults
+can submit online scores. Local developer defaults cannot change eligibility.
+The [developer instrument guide](docs/INSTRUMENT_SETUPS.md) covers editing and
+exporting defaults. Online boards are not configured yet.
+
+## Difficulty
+
+Choose a difficulty using the compact Easy / Normal / Hard / Expert button row
+before starting either a single song or the World Tour. One
+selection is remembered across both screens and browser visits. Normal is the
+default; difficulty stays fixed through the flight, pauses, borders and replays.
+
+| Mode | Minimum speed | Cruise speed | Maximum speed | Hit-zone scale |
+| --- | --- | --- | --- | --- |
+| Easy | 0.6x | 0.8x | 1.25x | 150% |
+| Normal | 0.8x | 1x | 2x | 100% |
+| Hard | 1x | 1.25x | 2.5x | 80% |
+| Expert | 1.2x | 1.5x | 3x | 60% |
+
+Zone scale affects Perfect, Good and roof heights, plus late Good and roof timing
+allowances. These are provisional playtest values in `src/game/difficulty.ts`.
+The visible receiver halos and accuracy-based pitch feedback follow the same rules.
+World travel also uses the selected speed. Large jumps may be unreachable at
+Expert maximum speed; steering assistance remains the same.
+
+Personal bests and online rankings are separated by difficulty. Existing Normal
+keys and records are retained. World bests remain independent of song bests.
+High Scores uses difficulty tabs: each shows only that mode's song scores, total
+and Christmas Eve best. The selected tab also filters online rankings; browsing
+scores does not change the difficulty selected for play.
+The original exponential speed bonus is unchanged: the maximum final-score
+multipliers are approximately 1.41x, 4x, 8x and 16x respectively.
 
 | Control | Action |
 | --- | --- |
 | Move mouse / drag on the sky | Steer the lead reindeer; forward speeds up, back slows down |
 | W/S or Up/Down | Fly up/down; release to settle onto the nearest melody lane |
-| A/D or Left/Right | Slow down / speed up (0.8x to 2x) |
+| A/D or Left/Right | Slow down / speed up within the selected difficulty |
 | Space (ready screen) | Start the flight |
 | Escape | Pause / resume |
 
@@ -83,7 +127,8 @@ departure, regional transition and homeward landing at desktop and phone sizes.
 
 The lead reindeer and its halo follow the mouse or finger within the playable
 sky. Up/down sets altitude; moving forward/right of the cruise position increases
-tempo smoothly up to 2x, and moving backward/left slows it down to 0.8x. The
+tempo smoothly toward the selected maximum; moving backward/left slows it toward
+the selected minimum. Neutral steering returns to that mode’s cruise speed. The
 lead and halo stay visible at the left edge while Santa's sleigh trails off-screen.
 Touch anywhere in the sky and drag;
 lift your finger to hold altitude and ease back to cruise. Moving the mouse out
@@ -179,7 +224,7 @@ the mixer before pausing the game. Opening the mixer keeps the flight running.
 Pausing silences it, and resuming restores held accompaniment without replaying
 old lead contacts or percussion attacks. Tempo changes keep pitch fixed and
 retime remaining note lengths. Credits and the
-[active MIDI audit](public/music/MIDI_AUDIT.md) document source coverage and roles.
+[active MIDI audit](sources/music/MIDI_AUDIT.md) document source coverage and roles.
 
 Every note is Perfect within 1.8% of viewport height when the lead crosses it,
 or Good within 3.5%. A late altitude correction within 150 ms can still be Good.
@@ -318,8 +363,8 @@ service is used. The GeneralUser bank and third-party licences are bundled in
 `public/audio/`; music licensing is documented in
 [public/music/CREDITS.md](public/music/CREDITS.md).
 
-The old MusicXML importer and unchanged piano/MP3 sources are retained for
-historical audits. Its focused percussion-mapping regressions can be run with
+The old MusicXML importer and unchanged piano/MP3 sources are retained under
+`sources/archive/music/` for historical audits, outside the shipped game. Its focused percussion-mapping regressions can be run with
 `python -m unittest discover -s tests -p test_import_musicxml.py`.
 These sources are not played during the current game. Keyboard, mouse, touch,
 steering, collection, scoring, and scenery remain in their existing modules.
@@ -355,3 +400,21 @@ steering, collection, scoring, and scenery remain in their existing modules.
 - `npm run dev` — start the Vite dev server.
 - `npm run build` — type-check and build for production.
 - `npm run preview` — preview the production build locally.
+
+## Menu and release checks
+
+The home screen has four choices, with song setup, the world map and visual help
+on separate screens. The guide uses isolated real renderer/scoring state; it
+never writes scores. Sound is opt-in and stops when navigating away or losing
+focus. Reduced motion provides still examples and a **Next moment** control.
+
+`npm run build` verifies the saved publisher license excerpt, builds the game,
+and checks that release notices resolve and archived music assets are absent.
+The shipped SheetSound license contains the complete saved license body without
+the publisher website's scripts, fonts or navigation. Regenerate it with
+`node scripts/build-licenses.mjs` if its retained source changes.
+
+`scripts/review-menu.mjs` checks the production preview on port 4173 against a
+disposable headless Chrome instance on debugging port 9334. It checks desktop,
+portrait and short landscape layouts, guide audio, credits links, and developer
+access, saving screenshots and a report to `.artifacts/menu-review/`.

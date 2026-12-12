@@ -21,6 +21,7 @@ export type LevelDefinition = {
   journey?: import("./journey").Journey;
 };
 export type Delivery = {
+  difficulty: import("./difficulty").DifficultyId;
   note: Note | null;
   judgment: Judgment;
   time: number;

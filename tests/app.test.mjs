@@ -12,7 +12,7 @@ import { stageCarol, stageWorld, DEPARTURE_DURATION, TRAVEL_DURATION } from '../
 import { SongTitle } from '../.artifacts/unit/src/game/song-title.mjs';
 
 // Exercise the actual app entrypoint and its event listeners without browser timing noise.
-test('app controls connect playable bells, input, interruptions, results, resize, and replay', async t => {
+for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'player'} navigation, audio, interruptions and scores`, async t => {
   installAudio(t);
   let transport, goldHit, session;
   let titleFrame;
@@ -55,6 +55,7 @@ test('app controls connect playable bells, input, interruptions, results, resize
     matches(selector) { return selector.split(',').some(s => s.trim().toUpperCase() === this.tagName); }
     closest(selector) { return this.matches(selector) ? this : null; }
     focus() { document.activeElement = this; }
+    click() { this.dispatchEvent(new Event('click')); }
     blur() { document.activeElement = document.body; }
     getContext() { return ctx; }
     getBoundingClientRect() {
@@ -70,8 +71,9 @@ test('app controls connect playable bells, input, interruptions, results, resize
     classList = { add() {}, remove() {} };
     insertAdjacentHTML(_position, html) {
       this.insertedHtml = html;
-      for (const match of html.matchAll(/<([\w-]+)[^>]*\bid="([^"]+)"/g)) {
+      for (const match of html.matchAll(/<([\w-]+)[^>]*\bid="([^"]+)"[^>]*>/g)) {
         const element = new Element(); element.tagName = match[1].toUpperCase();
+        for (const attribute of match[0].matchAll(/([\w-]+)="([^"]*)"/g)) element.setAttribute(attribute[1], attribute[2]);
         elements.set(match[2], element);
       }
     }
@@ -79,7 +81,7 @@ test('app controls connect playable bells, input, interruptions, results, resize
   const body = new Element();
   const canvas = new Element(); canvas.tagName = 'CANVAS'; elements.set('scene', canvas);
   let reducedMotion = false;
-  const win = new EventTarget(); win.matches = () => false;
+  const win = new EventTarget(); win.matches = () => false; win.location = { search: developer ? '?dev=1' : '' };
   const saved = new Map(); win.localStorage = { getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value) };
   win.matchMedia = () => ({ matches: reducedMotion });
   const doc = new EventTarget();
@@ -115,10 +117,125 @@ test('app controls connect playable bells, input, interruptions, results, resize
   const { flightLayout } = await import('../.artifacts/unit/src/game/steering.mjs');
   const { MelodyMap } = await import('../.artifacts/unit/src/game/melody.mjs');
   const map = new MelodyMap(notes);
-  await import('../.artifacts/unit/src/main.mjs'); await flush(); frame();
+  if (!developer) {
+    saved.set('xmas-slay:instruments:jingle-bells', JSON.stringify({ source: carols.find(song => song.id === 'jingle-bells').score.sha256, selection: { lead: false, tracks: [3] } }));
+  }
+  await import(`../.artifacts/unit/src/main.mjs?developer=${developer}`); await flush(); frame();
   assert.equal(body.dataset.state, 'ready');
   assert.equal(elements.has('accent'), false, 'the obsolete Accent control is removed');
   assert.doesNotMatch(canvas.getAttribute('aria-label'), /Press Space|Accent button/);
+  assert.equal(body.dataset.page, 'home');
+  assert.equal(elements.get('song-player').hidden, true);
+  assert.equal(elements.has('instruments-dialog'), developer);
+  assert.equal(elements.has('leaderboard-setup'), false);
+  key('Space'); await flush(); frame();
+  assert.equal(body.dataset.state, 'ready', 'home shortcut cannot start a hidden flight');
+  await click('player-toggle');
+  assert.equal(body.dataset.state, 'ready', 'hidden play control cannot start from home');
+  await click('help-open'); frame();
+  assert.equal(body.dataset.page, 'help');
+  assert.equal(elements.get('help-title').textContent, 'Follow the melody');
+  const beforeHelpScores = saved.get(SCORE_STORAGE_KEY);
+  await click('help-next'); frame();
+  assert.equal(elements.get('help-title').textContent, 'Find your pace');
+  await click('help-next'); frame();
+  assert.equal(elements.get('help-title').textContent, 'Build Christmas Spirit');
+  await click('help-next'); frame();
+  assert.equal(elements.get('help-title').textContent, 'Come back for a miss');
+  assert.equal(saved.get(SCORE_STORAGE_KEY), beforeHelpScores, 'guide does not save scores');
+  await click('help-back');
+  await click('menu-sound'); assert.equal(elements.get('audio-panel').hidden, false);
+  await click('audio-close'); assert.equal(document.activeElement, elements.get('menu-sound'));
+  await click('menu-credits');
+  assert.equal(elements.get('credits').open, true);
+  await click('credits-software'); assert.equal(elements.get('credits-page-music').hidden, true);
+  assert.equal(elements.get('credits-page-software').hidden, false);
+  await click('credits-art'); assert.equal(elements.get('credits-page-art').hidden, false);
+  await click('close-credits');
+  await click('home-scores'); assert.match(elements.get('world-personal-best').textContent, /Christmas Eve/);
+  await click('close-scores');
+  await click('single-open'); frame();
+  assert.equal(body.dataset.page, 'song');
+  assert.equal(elements.get('song-player').hidden, false);
+  assert.equal(elements.get('deliveries').textContent, `0 / ${notes.length} delivered`, 'player uses released defaults despite saved custom selection');
+  if (!developer) {
+  // Exercise difficulty selection through the actual app, including World and run locking.
+  const { DIFFICULTIES, difficultyKey, DIFFICULTY_STORAGE_KEY } = await import('../.artifacts/unit/src/game/difficulty.mjs');
+  const setDifficulty = async (prefix, id) => {
+    await click(`${prefix}-difficulty-${id}`); frame();
+  };
+  for (const id of ['easy', 'hard', 'expert', 'normal']) {
+    const profile = DIFFICULTIES[id];
+    await setDifficulty('song', id);
+    assert.equal(saved.get(DIFFICULTY_STORAGE_KEY), id);
+    assert.equal(elements.get(`world-difficulty-${id}`).getAttribute('aria-pressed'), 'true');
+    assert.match(elements.get('song-difficulty-summary').textContent, new RegExp(`${Math.round(profile.zoneScale * 100)}% hit zones`));
+    await click('start'); frame();
+    audio = FakeAudioContext.instances.at(-1);
+    assert.equal(transport.rate, profile.cruiseRate);
+    assert.equal(session.difficulty.id, id);
+    assert.equal(elements.get(`song-difficulty-${id}`).disabled, true);
+    const started = session;
+    await setDifficulty('song', id === 'normal' ? 'expert' : 'normal');
+    assert.equal(session, started); assert.equal(transport.difficulty.id, id);
+    await click('pause'); await setDifficulty('world', 'easy');
+    assert.equal(transport.difficulty.id, id);
+    await click('resume'); frame(); assert.equal(session, started);
+    await click('pause'); await click('restart-paused'); frame();
+    assert.equal(transport.rate, profile.cruiseRate);
+    assert.notEqual(session, started);
+    audio.advance((transport.duration + .001 - transport.time) / transport.rate); frame();
+    assert.equal(body.dataset.state, 'results');
+    const challenge = challengeFor(carols.find(song => song.id === 'jingle-bells'), DEFAULT_SELECTION, id);
+    assert.equal(JSON.parse(saved.get(SCORE_STORAGE_KEY)).bests[challenge.key], session.finalScore);
+    assert(elements.get('result-song').textContent.endsWith(profile.label));
+    await click('choose-song-results'); frame();
+    assert.equal(elements.get(`song-difficulty-${id}`).getAttribute('aria-pressed'), 'true');
+    await click('song-back'); await click('world-open'); frame();
+    assert.equal(elements.get(`world-difficulty-${id}`).getAttribute('aria-pressed'), 'true');
+    await click('world-start'); frame();
+    assert.equal(session.difficulty.id, id); assert.equal(transport.rate, profile.cruiseRate);
+    const worldSession = session;
+    audio.advance((session.level.notes[0].time + .001) / transport.rate); frame();
+    assert.equal(session, worldSession);
+    audio.advance((transport.duration + .001 - transport.time) / transport.rate); frame();
+    assert.equal(body.dataset.state, 'results');
+    assert.equal(JSON.parse(saved.get('xmas-slay:world-scores')).bests[difficultyKey(stageWorld(compileWorld()).key, id)], session.finalScore);
+    await click('choose-song-results'); frame();
+    await click('world-back'); await click('single-open'); frame();
+  }
+  // Restore a clean baseline for the pre-existing input/audio assertions below.
+  saved.delete(SCORE_STORAGE_KEY); saved.delete('xmas-slay:world-scores');
+  audio = undefined;
+  }
+  if (!developer) {
+    key('Escape'); assert.equal(body.dataset.page, 'home');
+    await click('world-open'); frame(); assert.equal(body.dataset.mode, 'world');
+    await click('world-back'); frame(); assert.equal(body.dataset.page, 'home');
+    await click('single-open'); frame(); assert.equal(body.dataset.mode, 'carol');
+    assert.equal(elements.get('deliveries').textContent, `0 / ${notes.length} delivered`);
+    assert.match(saved.get('xmas-slay:instruments:jingle-bells'), /false/);
+    key('Space'); await flush(); audio = FakeAudioContext.instances.at(-1); frame();
+    assert.equal(body.dataset.state, 'takeoff');
+    await click('pause'); await click('home-paused'); frame();
+    assert.equal(body.dataset.page, 'home'); assert.equal(transport.paused, true);
+    let completeLoad;
+    const deferredLoad = t.mock.method(MusicTransport.prototype, 'load', () => new Promise(resolve => { completeLoad = resolve; }));
+    await click('world-open'); assert.equal(body.dataset.state, 'loading');
+    await click('world-back'); await click('help-open');
+    completeLoad(); await flush(); frame();
+    assert.equal(body.dataset.page, 'help', 'late loading cannot navigate away from the guide');
+    deferredLoad.mock.restore();
+    const failedLoad = t.mock.method(MusicTransport.prototype, 'load', async () => { throw Error('Test sound unavailable'); });
+    await click('help-back'); await click('world-open');
+    assert.equal(body.dataset.state, 'error');
+    await click('world-back'); await click('menu-credits');
+    assert.equal(elements.get('credits').open, true, 'credits remain reachable after audio failure');
+    await click('close-credits'); await click('help-open'); frame();
+    assert.equal(body.dataset.page, 'help');
+    failedLoad.mock.restore();
+    return;
+  }
   key('Space'); await flush(); audio = FakeAudioContext.instances.at(-1); frame();
   assert.equal(body.dataset.state, 'takeoff'); assert.equal(transport.paused, false);
   assert.equal(body.dataset.flight, 'takeoff');
@@ -310,9 +427,9 @@ test('app controls connect playable bells, input, interruptions, results, resize
     picker.value = song.id; picker.dispatchEvent(new Event('change')); await flush(); frame();
     assert.equal(body.dataset.state, 'ready'); assert.equal(picker.disabled, false);
     assert.equal(elements.get('track-title').textContent, song.title);
-    assert.equal(elements.get('result-song').textContent, song.title);
+    assert.equal(elements.get('result-song').textContent, `${song.title} · Normal`);
     assert.equal(elements.get('credit-source').getAttribute('href'), song.score.sourcePage);
-    assert.match(elements.get('credit-coverage').textContent, new RegExp(`All ${song.score.sourceNotes} MIDI notes`));
+    assert.equal(elements.get('credit-composer').textContent, `Composer: ${song.score.composer}`);
     const staged = stageCarol(arrangeSong(song, DEFAULT_SELECTION));
     assert.equal(transport.duration, staged.duration); assert.equal(transport.bpm, song.bpm);
     assert.deepEqual(transport.backing, staged.backing, 'the selected carol supplies its own complete backing after arrival');
@@ -341,7 +458,7 @@ test('app controls connect playable bells, input, interruptions, results, resize
   assert.equal(transport.time, 0); assert.equal(body.dataset.state, 'takeoff');
   seek(transport.duration + .001); frame();
   assert.equal(body.dataset.state, 'results');
-  assert.equal(elements.get('result-song').textContent, carols.at(-1).title);
+  assert.equal(elements.get('result-song').textContent, `${carols.at(-1).title} · Normal`);
   // Reduced motion completes the tally immediately, and navigation cancels it.
   reducedMotion = true; frame();
   assert.equal(elements.get('final-score').textContent, session.finalScore.toLocaleString());
@@ -372,7 +489,7 @@ test('app controls connect playable bells, input, interruptions, results, resize
   assert.equal(elements.get('deliveries').textContent,`0 / ${solo.notes.length} delivered`);
   assert(!transport.backing.performance.notes.some(note=>note.track===3));
   assert.match(elements.get('parts-summary').textContent,/Piano · right hand/);
-  assert.match(elements.get('personal-summary').textContent,/This setup's best: —/);
+  assert.match(elements.get('personal-summary').textContent,/Personal best: —/);
   assert.deepEqual(JSON.parse(saved.get('xmas-slay:instruments:jingle-bells')).selection,{lead:false,tracks:[3]});
   picker.value='silent-night';picker.dispatchEvent(new Event('change'));await flush();frame();
   assert.deepEqual(transport.backing,stageCarol(arrangeSong(carols.find(song=>song.id==='silent-night'),DEFAULT_SELECTION)).backing,'other songs retain their own selection');
@@ -397,9 +514,8 @@ test('app controls connect playable bells, input, interruptions, results, resize
   await click('start');frame();seek(transport.duration+.001);frame();
   assert.equal(JSON.parse(saved.get(SCORE_STORAGE_KEY)).bests[combo.key],0);
   await click('scores-button');await click('online-tab');
-  const options=elements.get('leaderboard-setup').innerHTML;
-  assert(options.includes(solo.challenge.key));assert(options.includes(combo.key));
-  assert(options.includes(challengeFor(jingle,DEFAULT_SELECTION).key));
+  assert.equal(elements.has('leaderboard-setup'), false, 'rankings have no custom setup picker');
+  assert.equal(elements.get('submit-run').hidden, true, 'developer setups cannot offer submission');
   assert.match(elements.get('leaderboard-message').textContent,/aren't connected/);
   await click('close-scores');await click('choose-song-results');frame();
 
@@ -482,6 +598,8 @@ test('app controls connect playable bells, input, interruptions, results, resize
   await click('pause'); await click('choose-song-paused'); frame();
   assert.equal(body.dataset.state, 'ready'); assert.equal(elements.get('world-map-card').hidden, false);
   await click('world-back'); frame();
+  assert.equal(body.dataset.page, 'home');
+  await click('single-open'); frame();
   assert.equal(body.dataset.mode, 'carol'); assert.equal(elements.get('world-map-card').hidden, true);
   assert.equal(elements.get('deliveries').textContent, `0 / ${arrangeSong(jingle,{lead:true,tracks:[3]}).notes.length} delivered`);
 

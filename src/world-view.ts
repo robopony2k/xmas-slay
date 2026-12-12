@@ -1,4 +1,5 @@
 import { chapterAt, type WorldCampaign } from "./game/campaign";
+import { difficultyMarkup } from "./game/difficulty";
 import type { Delivery } from "./game/types";
 import { departureOpacity } from "./game/departure";
 import { journeyAt } from "./game/journey";
@@ -34,9 +35,10 @@ export function worldMarkup(world: WorldCampaign): string {
     <div class="world-card-heading"><span class="eyebrow">ONE NIGHT · TWELVE CHAPTERS</span><h2>Follow the night.</h2><p>Around the world in one flight. Your streak crosses every border.</p></div>
     ${mapSvg(world, "departure", true)}
     <label class="world-chapter-label" for="world-chapter-select">Explore the route<select id="world-chapter-select">${world.chapters.map(chapter => `<option value="${chapter.index}">${chapter.index + 1}. ${escape(chapter.name)}</option>`).join("")}</select></label>
+    ${difficultyMarkup("world")}
     <div class="world-inspection"><span id="world-inspect-number" class="eyebrow"></span><h3 id="world-inspect-title"></h3><p id="world-inspect-countries"></p><p id="world-inspect-song"></p></div>
-    <div class="world-departure"><div><b>${duration} at cruise</b><span>North Pole departure &amp; return · Pause whenever you need</span><span id="world-best"></span></div><button id="world-start" class="primary-button">Begin world flight <span>↗</span></button></div>
-    <button id="world-back" class="text-button">Play a carol instead</button><p id="world-load-message" class="load-message" role="status"></p>
+    <div class="world-departure"><div><b id="world-duration">${duration} at cruise</b><span>North Pole departure &amp; return · Pause whenever you need</span><span id="world-best"></span></div><button id="world-start" class="primary-button">Begin world flight <span>↗</span></button></div>
+    <button id="world-back" class="text-button">Back to Menu</button><p id="world-load-message" class="load-message" role="status"></p>
   </section>
   <aside id="world-transition" class="world-transition" hidden aria-label="Travelling to the next chapter">${mapSvg(world, "travel", false)}<span id="world-arrival" role="status"></span></aside>
   `;

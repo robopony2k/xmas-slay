@@ -1,8 +1,9 @@
 import { BellInstrument, MUSIC } from "./instrument";
-import { TUNING, type Delivery } from "./types";
+import { type Delivery } from "./types";
 import { backingEvents, NO_BACKING, type BackingArrangement, type PercussionEvent } from "./rhythm";
 import { MidiOrchestra, preloadOrchestra } from "./orchestra";
 import { channelGain, normalizeMix, type AudioChannel, type AudioMix } from "./audio-mix";
+import { DIFFICULTIES, type DifficultyProfile } from "./difficulty";
 
 /** One audio-context clock owns the route, scoring, and accompaniment. */
 export class MusicTransport extends EventTarget {
@@ -19,10 +20,20 @@ export class MusicTransport extends EventTarget {
   private events: readonly PercussionEvent[];
   private pending = new Map<number, { at: number; cancel: () => void }>();
   private timer: ReturnType<typeof setInterval> | null = null;
+  private generation = 0;
 
   constructor(public duration: number, public bpm = 120, public beatsPerBar = 4, public beatOrigin = 0,
-    public backing: BackingArrangement = NO_BACKING) {
-    super(); this.events = backingEvents(backing, bpm);
+    public backing: BackingArrangement = NO_BACKING,
+    private profile: DifficultyProfile = DIFFICULTIES.normal) {
+    super(); this.rate = profile.cruiseRate; this.events = backingEvents(backing, bpm);
+  }
+
+  get difficulty(): DifficultyProfile { return this.profile; }
+
+  /** Apply only when preparing a fresh flight. */
+  setDifficulty(profile: DifficultyProfile): void {
+    this.reset(); this.profile = profile; this.rate = profile.cruiseRate;
+    this.instrument?.setRate(this.rate);
   }
 
   /** Reuse the audio context and master settings when choosing another song. */
@@ -63,6 +74,7 @@ export class MusicTransport extends EventTarget {
 
   async play(): Promise<void> {
     if (this.active) return;
+    const generation = ++this.generation;
     if (!this.context) {
       // Construct/resume synchronously from the Start or Continue user gesture.
       this.context = new AudioContext({ latencyHint: "interactive" });
@@ -76,6 +88,7 @@ export class MusicTransport extends EventTarget {
       });
     }
     await this.context.resume();
+    if (generation !== this.generation) return;
     if (this.context.state !== "running") throw new Error("Audio is suspended.");
     if (this.backing.performance && !this.orchestra) {
       this.orchestra = new MidiOrchestra(this.context, this.backing.performance, () => {
@@ -86,6 +99,7 @@ export class MusicTransport extends EventTarget {
       catch (error) { this.orchestra?.dispose(); this.orchestra = null; throw error; }
       this.updateVolume();
     }
+    if (generation !== this.generation) return;
     this.anchor = this.context.currentTime;
     this.active = true;
     this.orchestra?.sync(this.position, this.rate, true);
@@ -94,6 +108,7 @@ export class MusicTransport extends EventTarget {
   }
 
   pause(): void {
+    ++this.generation;
     this.sync();
     this.active = false;
     this.orchestra?.sync(this.position, this.rate, false);
@@ -106,7 +121,7 @@ export class MusicTransport extends EventTarget {
   reset(): void {
     this.pause();
     this.position = 0;
-    this.rate = 1;
+    this.rate = this.profile.cruiseRate;
     this.lastStep = -Infinity;
     this.ended = false;
     this.instrument?.reset();
@@ -133,7 +148,8 @@ export class MusicTransport extends EventTarget {
   updateRate(axis: number, dt: number): void {
     this.sync(); // Elapsed audio used the previous rate; apply the next rate below.
     axis = Math.max(-1, Math.min(1, axis));
-    const target = 1 + axis * (axis < 0 ? 1 - TUNING.minRate : TUNING.maxRate - 1);
+    const { minRate, cruiseRate, maxRate } = this.profile;
+    const target = cruiseRate + axis * (axis < 0 ? cruiseRate - minRate : maxRate - cruiseRate);
     let next = this.rate + (target - this.rate) * (1 - Math.exp(-dt * 5));
     if (Math.abs(next - target) < 0.001) next = target;
     if (next === this.rate) return;

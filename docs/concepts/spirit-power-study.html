@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xmas Spirit power study</title>
+<style>
+body{margin:0;padding:20px;background:#080f1d;color:#ead4a8;font:16px/1.5 system-ui}main{max-width:1400px;margin:auto}h1{font-size:26px;margin:0}p{color:#b8cbd1;max-width:1000px}nav{display:flex;gap:22px;align-items:center;flex-wrap:wrap;margin:18px 0}button,select{background:#203246;color:#ead4a8;border:1px solid #647985;padding:8px;font:inherit}canvas{display:block;width:100%;height:auto}input{accent-color:#a5e5c4}
+</style>
+<main>
+<h1>Christmas spirit: charged team, spreading cheer</h1>
+<p>Glow touches the characters, with a small bright energy core, a larger translucent layer and a much larger faint layer pulsing at different rates. Musical cheer launches in all directions from the sleigh only, with stronger ejection at higher tiers. Flight leaves it behind. The lead muzzle and targeting corridor stay clear; 1× cruise emits nothing. This isolated study does not change gameplay.</p>
+<nav><button id="pause">Pause</button><label>Speed <input id="speed" type="range" min="0.8" max="2" step="0.1" value="1"> <output id="rate">1.0×</output></label><label>Detail <select id="quality"><option value="standard">Standard</option><option value="low">Reduced</option></select></label></nav>
+<canvas id="study" width="1600" height="1160" aria-label="Four spirit tiers rendered with actual game artwork and two speed comparisons"></canvas>
+<p>Proposed budgets: up to 48 cheer notes and stars on standard detail; 16 on reduced detail. Three translucent energy bands and close body glow use cached sprites, with no live blur. Reduced detail removes secondary wedges. Energy is conveyed by the attached glow and antler glints, without detached lightning bolts. The extra translucent layers add sprite draws; device performance remains to be measured.</p>
+</main>
+<script type="module">
+import { SantaSleighLayer } from '../../src/render/layers/santa.ts';
+import { drawDeerArt, drawSleighArt, deerGait } from '../../src/render/layers/team-art.ts';
+import { cottageShape, drawCottage } from '../../src/game/cottages.ts';
+import { createSpiritStudy } from './spirit-power-study.mjs';
+const canvas=document.getElementById('study'), ctx=canvas.getContext('2d');
+const study=createSpiritStudy({SantaSleighLayer,drawDeerArt,drawSleighArt,deerGait,cottageShape,drawCottage,createCanvas:(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h})});
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+let paused=reduced.matches,time=1.7,last=performance.now();
+const pause=document.getElementById('pause'),speed=document.getElementById('speed'),quality=document.getElementById('quality');
+const label=()=>pause.textContent=paused?'Play':'Pause'; label();
+pause.onclick=()=>{paused=!paused;label()};
+speed.oninput=()=>document.getElementById('rate').textContent=Number(speed.value).toFixed(1)+'×';
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(!paused)time+=dt;study.draw(ctx,time,Number(speed.value),quality.value==='low');requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script>
+</html>

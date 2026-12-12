@@ -1,5 +1,6 @@
 import { mulberry32 } from "../render/layers/utils";
 import { DEFAULT_HOUSES, type HouseProfile } from "./house-profiles";
+import { drawChimneySmoke, drawFestiveLight, drawWindowGlow, lightColor, windowLevel } from "../render/ambient";
 
 /** Keep the original size/storey stream independent of decorative choices. */
 export function cottageShape(seed: number, scale: number, houses: HouseProfile = DEFAULT_HOUSES) {
@@ -37,11 +38,12 @@ function tone(hex: string, light: number, distant: boolean): string {
 
 /** Layered storybook shapes. Fine marks are omitted at village depth. */
 export function drawCottage(ctx: CanvasRenderingContext2D, b: CottageShape,
-  _index: number, delivered = false, active = false, distant = false, snow = true): void {
+  index: number, delivered = false, active = false, distant = false, snow = true, time = 0): void {
   const s = b.scale, w = b.width / s, h = b.height / s;
   const l = b.left / s, r = b.right / s, t = b.top / s, floor = -b.lift / s;
   const px = b.peakX / s, py = b.peakY / s, roofY = b.roofY / s;
   const a = b.architecture, c = b.colors;
+  const effectSeed = Math.imul(index, 7919) ^ Math.floor(b.variation * 1000000);
   const ink = distant ? "#2a414c" : "#263840";
   const trim = tone(c.trim, .8, distant), roof = tone(c.roof, .70, distant);
   const line = (p: number[], color: string, thickness = 1): void => {
@@ -54,6 +56,8 @@ export function drawCottage(ctx: CanvasRenderingContext2D, b: CottageShape,
     ctx.lineTo(x, y + height); ctx.lineTo(x, y + radius); ctx.quadraticCurveTo(x, y, x + radius, y); ctx.fill();
   };
   ctx.save(); ctx.scale(s, s); ctx.lineJoin = "round"; ctx.lineCap = "round";
+  if (b.receiver.kind === "chimney") drawChimneySmoke(ctx, 0, b.receiver.y / s - 2,
+    time, effectSeed, .55, distant ? .35 : .65, distant ? 3 : 6);
   ctx.fillStyle = tone(c.wall, .44, distant); ctx.beginPath(); ctx.moveTo(r, t + 2);
   ctx.lineTo(r + 7, t + 6); ctx.lineTo(r + 7, floor); ctx.lineTo(r, floor); ctx.closePath(); ctx.fill();
   if (a.raised) {
@@ -102,8 +106,14 @@ export function drawCottage(ctx: CanvasRenderingContext2D, b: CottageShape,
       }
     }
     round(x - 1.5, y - 1.5, 13, 15, 2, trim); round(x - .5, y - .5, 11, 13, 1.8, ink);
-    ctx.shadowColor = "#edc27f"; ctx.shadowBlur = distant ? 0 : delivered ? 6 : 2;
-    round(x + 1, y + 1, 8, 10, 1, delivered ? "#e5bb76" : distant ? "#a59f7c" : "#c6ad7e"); ctx.shadowBlur = 0;
+    if (delivered) {
+      const warmth = windowLevel(time, effectSeed + row * 17 + col * 73);
+      drawWindowGlow(ctx, x + 1, y + 1, 8, 10, warmth, distant ? .35 : 1);
+      ctx.shadowColor = "#ffc65b"; ctx.shadowBlur = distant ? 0 : 8 * warmth;
+      round(x + 1, y + 1, 8, 10, 1, lightColor("#fff0b5", warmth)); ctx.shadowBlur = 0;
+    } else {
+      round(x + 1, y + 1, 8, 10, 1, distant ? "#304650" : "#172b38");
+    }
     line([x + 5, y + 1, x + 5, y + 11], tone(c.roof, .43, distant), .9);
     line([x + 1, y + 6, x + 9, y + 6], tone(c.roof, .43, distant), .8);
     line([x - 2, y + 14, x + 12, y + 14], trim, 1.5);
@@ -164,13 +174,14 @@ export function drawCottage(ctx: CanvasRenderingContext2D, b: CottageShape,
   }
   round(-8, ry - 1, 16, 3, 1, delivered ? "#9ac3a9" : active ? "#d6bb83" : snow ? "#b4c9ca" : trim);
   round(-5, ry, 10, 2, .6, "#24343c");
-  if (!distant) {
+  {
     ctx.strokeStyle = "#536f62"; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(l + 3, t + 4);
     ctx.quadraticCurveTo(l + w * .5, t + 12, r - 3, t + 4); ctx.stroke();
-    for (let i = 0; i < 5; i++) {
-      const f = (i + 1) / 6, x = l + 3 + (w - 6) * f, y = t + 4 + 16 * f * (1 - f);
-      ctx.fillStyle = delivered ? ["#e0b976", "#a6c2a0"][i % 2] : ["#a58b6b", "#779485"][i % 2];
-      ctx.beginPath(); ctx.arc(x, y, 1, 0, Math.PI * 2); ctx.fill();
+    const bulbs = distant ? 3 : 5;
+    for (let i = 0; i < bulbs; i++) {
+      const f = (i + 1) / (bulbs + 1), x = l + 3 + (w - 6) * f, y = t + 4 + 16 * f * (1 - f);
+      drawFestiveLight(ctx, x, y, 1, ["#e0b976", "#a6c2a0", "#d88372"][i % 3],
+        time, effectSeed + i * 131, distant ? .45 : .82);
     }
   }
   ctx.restore();

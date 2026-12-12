@@ -3,6 +3,7 @@ import type { MidiNote, MidiTrack } from "./rhythm";
 import { validateLevel, type Note, type NoteVoice } from "./types";
 import { SCORE_VERSION } from "./personal-scores";
 import bundledDefaults from "../config/instrument-defaults.json";
+import { DIFFICULTIES, difficultyKey, type DifficultyId } from "./difficulty";
 
 export const PARTS_RULES = "parts1";
 export type InstrumentSelection = { lead: boolean; tracks: readonly number[] };
@@ -17,7 +18,7 @@ export function defaultSelection(song: Carol, defaults: InstrumentDefaults = bun
   } catch { /* Changed sources and invalid defaults fall back safely. */ }
   return DEFAULT_SELECTION;
 }
-export type Challenge = { key: string; songId: string; label: string; selection: InstrumentSelection };
+export type Challenge = { key: string; songId: string; label: string; difficulty: DifficultyId; selection: InstrumentSelection };
 export type PlayableCarol = Carol & { challenge: Challenge };
 
 export function trackLabel(track: MidiTrack): string {
@@ -50,13 +51,13 @@ export function canonicalSelection(song: Carol, selection: InstrumentSelection):
   return { lead: selection.lead, tracks };
 }
 
-export function challengeFor(song: Carol, selection: InstrumentSelection): Challenge {
+export function challengeFor(song: Carol, selection: InstrumentSelection, difficulty: DifficultyId = "normal"): Challenge {
   selection = canonicalSelection(song, selection);
   const mask = selection.tracks.reduce((bits, id) => bits + 2 ** id, 0);
   const label = [...(selection.lead ? ["Arranged melody"] : []), ...selection.tracks.map(id =>
     trackLabel(song.backing.performance!.tracks.find(track => track.id === id)!))].join(" + ");
-  return { key: `${song.id}-${song.score.sha256.slice(0, 16)}-${SCORE_VERSION}-${PARTS_RULES}-${selection.lead ? "l" : "p"}${mask.toString(16)}`,
-    songId: song.id, label, selection };
+  return { key: difficultyKey(`${song.id}-${song.score.sha256.slice(0, 16)}-${SCORE_VERSION}-${PARTS_RULES}-${selection.lead ? "l" : "p"}${mask.toString(16)}`, difficulty),
+    songId: song.id, label: `${label} · ${DIFFICULTIES[difficulty].label}`, difficulty, selection };
 }
 
 /** Decode only identities for the current source edition and arrangement rules. */
@@ -64,20 +65,27 @@ export function challengeFromKey(songs: readonly Carol[], key: string): Challeng
   for (const song of songs) {
     const prefix = `${song.id}-${song.score.sha256.slice(0, 16)}-${SCORE_VERSION}-${PARTS_RULES}-`;
     if (!key.startsWith(prefix)) continue;
-    const match = /^([lp])([0-9a-f]+)$/.exec(key.slice(prefix.length));
+    const match = /^([lp])([0-9a-f]+)(?:-difficulty1-(easy|hard|expert))?$/.exec(key.slice(prefix.length));
     if (!match || match[2].length > 4) return null;
     const mask = parseInt(match[2], 16);
     const tracks = song.backing.performance!.tracks.filter(track => (mask & 2 ** track.id) !== 0).map(track => track.id);
     try {
-      const challenge = challengeFor(song, { lead: match[1] === "l", tracks });
+      const challenge = challengeFor(song, { lead: match[1] === "l", tracks }, (match[3] ?? "normal") as DifficultyId);
       return challenge.key === key ? challenge : null;
     } catch { return null; }
   }
   return null;
 }
 
-export function arrangeSong(song: Carol, selection: InstrumentSelection): PlayableCarol {
-  const challenge = challengeFor(song, selection);
+/** Only the released setup is eligible; browser-saved defaults have no authority. */
+export function defaultChallenge(songs: readonly Carol[], key: string): boolean {
+  const challenge = challengeFromKey(songs, key);
+  const song = songs.find(song => song.id === challenge?.songId);
+  return !!song && key === challengeFor(song, defaultSelection(song), challenge!.difficulty).key;
+}
+
+export function arrangeSong(song: Carol, selection: InstrumentSelection, difficulty: DifficultyId = "normal"): PlayableCarol {
+  const challenge = challengeFor(song, selection, difficulty);
   if (challenge.selection.lead && !challenge.selection.tracks.length) return { ...song, challenge };
   const all = sourceNotes(song), selectedTracks = new Set(challenge.selection.tracks);
   const originalLead = new Set(song.notes.flatMap(note => note.voices!.map(voice => voice.sourceId!)));

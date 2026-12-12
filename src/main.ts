@@ -2,14 +2,14 @@ import { GameScene } from "./game/scene";
 import { GameSession } from "./game/session";
 import { MusicTransport } from "./game/transport";
 import { carols } from "./game/levels";
-import type { Delivery } from "./game/types";
+import { TUNING, type Delivery } from "./game/types";
 import { tallyScore } from "./game/scoring";
 import { flightKey } from "./game/input";
 import { FlightController } from "./game/flight";
 import { MelodyMap } from "./game/melody";
 import { pointerTempo } from "./game/steering";
 import { ScorePanel, scoresMarkup } from "./score-panel";
-import { arrangeSong, InstrumentPreferences, type InstrumentSelection } from "./game/arrangement";
+import { arrangeSong, defaultSelection, InstrumentPreferences, type InstrumentSelection } from "./game/arrangement";
 import { browserStorage, PersonalScores } from "./game/personal-scores";
 import { InstrumentPanel, instrumentsMarkup } from "./instrument-panel";
 import { AudioPanel, audioMarkup } from "./audio-panel";
@@ -18,15 +18,26 @@ import { compileWorld, chapterAt, WorldMelodyMap } from "./game/campaign";
 import { worldMarkup, worldFlightMarkup, WorldView } from "./world-view";
 import { stageCarol, stageWorld, journeyAt } from "./game/journey";
 import { SongTitle, songTitleStart } from "./game/song-title";
+import { developerMode } from "./game/developer";
+import { HelpGuide, helpMarkup } from "./help-guide";
+import { CreditsPanel, creditsMarkup } from "./credits-panel";
+
+import { DIFFICULTIES, difficultyIds, difficultyKey, difficultyMarkup, bindDifficultyButtons, syncDifficultyButtons, isDifficulty, loadDifficulty, saveDifficulty, type DifficultyId } from "./game/difficulty";
+
+const developer = developerMode();
+let difficulty: DifficultyId = loadDifficulty(browserStorage());
+type MenuPage = "home" | "song" | "world" | "help";
+let menuPage: MenuPage = "home";
+let selectedSongId = "jingle-bells";
 
 const world = stageWorld(compileWorld());
-const worldScores = new PersonalScores([world.key], browserStorage(), undefined, "xmas-slay:world-scores");
+const worldScores = new PersonalScores(difficultyIds.map(id => difficultyKey(world.key, id)), browserStorage(), undefined, "xmas-slay:world-scores");
 let isWorld = false;
 let worldSceneIndex = -1;
 
 const preferences = new InstrumentPreferences(browserStorage());
 const initialSong = carols.find(carol => carol.id === "jingle-bells")!;
-let level = stageCarol(arrangeSong(initialSong, preferences.load(initialSong)));
+let level = stageCarol(arrangeSong(initialSong, developer ? preferences.load(initialSong) : defaultSelection(initialSong), difficulty));
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]!));
 }
@@ -45,37 +56,40 @@ document.body.insertAdjacentHTML("beforeend", `
     <div class="topbar-actions"><button id="scores-button" class="quiet-button">Scores</button><button id="pause" class="quiet-button" disabled aria-label="Pause flight">Ⅱ <span>Pause</span></button></div>
   </header>
   <section id="hud" class="hud" aria-label="Flight score" hidden>
-    <div class="score-block"><span class="eyebrow">DELIVERY SCORE</span><strong id="score">0</strong><span id="deliveries">0 / ${level.notes.length} delivered</span><span id="speed-bonus">Projected speed bonus —</span></div>
+    <div class="score-block"><span class="eyebrow" id="score-difficulty">DELIVERY SCORE</span><strong id="score">0</strong><span id="deliveries">0 / ${level.notes.length} delivered</span><span id="speed-bonus">Projected speed bonus —</span></div>
     <div class="spirit-block"><div class="spirit-label"><span>✧ XMAS SPIRIT</span><b id="multiplier">1×</b></div>
       <div id="spirit-meter" class="spirit-meter" role="meter" aria-label="Progress to next Xmas Spirit tier" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="spirit-fill"></i></div>
       <span id="combo-copy">Find the melody. Keep the magic.</span>
     </div>
-    <div class="speed-block"><span class="eyebrow">FLIGHT TEMPO</span><strong id="speed">1.00<span>×</span></strong><span>← slower · faster →</span></div>
+    <div class="speed-block"><span class="eyebrow" id="flight-difficulty">FLIGHT TEMPO</span><strong id="speed">1.00<span>×</span></strong><span>← slower · faster →</span></div>
   </section>
   <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
   <section id="overlay" class="overlay">
-    <div class="intro-card" id="intro">
-      <div class="intro-heading">
-      <span class="edition">THE FIRST FLIGHT <i></i> CHRISTMAS EVE</span><div class="ornament" aria-hidden="true">✧</div>
-      <h1>Make spirits<br><em>bright.</em></h1>
-      <p class="intro-copy">Your reindeer plays your part.<br>Perfect rings true. Miss a note, leave a gap.</p>
-      <button id="world-open" class="quiet-button world-open">✧ World Journey <span>12 chapters · One continuous flight →</span></button>
-      <div class="level-card"><span class="level-icon" aria-hidden="true">♫</span><div class="song-choice"><label class="eyebrow" for="song-select">CHOOSE YOUR CAROL</label><select id="song-select" aria-label="Choose a Christmas song">${carols.map(carol => `<option value="${carol.id}">${escapeHtml(carol.title)}</option>`).join("")}</select><span id="song-summary"></span></div><span id="song-number" class="level-number">01</span></div>
-      </div>
-      <div class="intro-details">
-      <button id="instruments-button" class="quiet-button instruments-button">Review song & instruments</button><p id="parts-summary" class="small-note"></p>
-      <div class="instructions"><div><kbd>MOVE / DRAG</kbd><span>Lead the reindeer</span></div><div><kbd>W</kbd><kbd>S</kbd><span>Release to hold a lane</span></div><div><kbd>GOLD 2×</kbd><span>Fly through for double points</span></div></div>
-      <p class="small-note">Play the melody while the band accompanies you. Hit any note in a joined group to play it all.<br>Streaks build Spirit up to 8×; mistakes halve it.<br>Fly faster for up to 4× your final score. A/D or Left/Right also change tempo.</p>
-      </div>
-      <div class="intro-actions">
+    <section id="home-card" class="intro-card home-card" aria-labelledby="home-title">
+      <span class="edition">ONE MAGICAL CHRISTMAS EVE</span><div class="ornament" aria-hidden="true">✧</div>
+      <h1 id="home-title">Make spirits<br><em>bright.</em></h1>
+      <nav class="home-choices" aria-label="Main menu">
+        <button id="single-open" class="menu-choice"><span aria-hidden="true">♫</span><span>Single Song<small>Pick a Christmas carol</small></span><span aria-hidden="true">→</span></button>
+        <button id="world-open" class="menu-choice"><span aria-hidden="true">✧</span><span>Christmas Eve<small>World Tour · 12 chapters</small></span><span aria-hidden="true">→</span></button>
+        <button id="home-scores" class="menu-choice"><span aria-hidden="true">☆</span><span>High Scores</span><span aria-hidden="true">→</span></button>
+        <button id="help-open" class="menu-choice"><span aria-hidden="true">?</span><span>How to Play</span><span aria-hidden="true">→</span></button>
+      </nav>
+      ${developer ? '<button id="developer-open" class="text-button">Developer instruments</button>' : ''}
+    </section>
+    <div class="intro-card song-card" id="intro" hidden>
+      <span class="eyebrow">SINGLE SONG</span><h2>Choose your carol.</h2>
+      <div class="level-card"><span class="level-icon" aria-hidden="true">♫</span><div class="song-choice"><label class="eyebrow" for="song-select">CHRISTMAS CAROL</label><select id="song-select" aria-label="Choose a Christmas song">${carols.map(carol => `<option value="${carol.id}">${escapeHtml(carol.title)}</option>`).join("")}</select><span id="song-summary"></span></div><span id="song-number" class="level-number">01</span></div>
+      ${developer ? '<button id="instruments-button" class="quiet-button instruments-button">Developer: review & instruments</button><p id="parts-summary" class="small-note"></p>' : ''}
+      ${difficultyMarkup("song")}
       <p id="personal-summary" class="personal-summary"></p>
       <button id="start" class="primary-button" disabled><span id="start-label">Loading the carol…</span><span aria-hidden="true">↗</span></button>
       <p id="load-message" class="load-message" role="status">Warming up the sleigh.</p>
-      </div>
+      <button id="song-back" class="text-button">Back to Menu</button>
     </div>
+    ${helpMarkup}
     <div id="pause-card" class="modal-card" hidden>
       <span class="eyebrow">A MOMENT OF QUIET</span><h2>Christmas can wait.</h2><p id="pause-reason">Your flight is paused. Take your time.</p>
-      <button id="resume" class="primary-button">Continue the flight <span>→</span></button><button id="restart-paused" class="text-button">Start this carol again</button><button id="choose-song-paused" class="text-button">Choose another carol</button>
+      <button id="resume" class="primary-button">Continue the flight <span>→</span></button><button id="restart-paused" class="text-button">Start this carol again</button><button id="choose-song-paused" class="text-button">Choose another carol</button><button id="home-paused" class="text-button">Main Menu</button>
     </div>
     <div id="results" class="modal-card results-card" hidden>
       <div class="results-heading">
@@ -85,28 +99,22 @@ document.body.insertAdjacentHTML("beforeend", `
       </div>
       <div id="result-stats" class="result-stats"></div>
       <section id="world-summary" class="world-summary" hidden aria-label="World route results"></section>
-      <div class="results-actions"><p id="result-personal" class="personal-summary"></p><button id="share-score" class="quiet-button">Share score / Online top 10</button><button id="replay" class="primary-button">Fly this carol again <span>↗</span></button><button id="choose-song-results" class="text-button">Choose another carol</button></div>
+      <div class="results-actions"><p id="result-personal" class="personal-summary"></p><button id="share-score" class="quiet-button">Share score / Online top 10</button><button id="replay" class="primary-button">Fly this carol again <span>↗</span></button><button id="choose-song-results" class="text-button">Choose another carol</button><button id="home-results" class="text-button">Main Menu</button></div>
     </div>
   </section>
   ${worldMarkup(world)}
   <div id="flight-controls" class="flight-controls" hidden><span>Move / drag to steer · forward = faster · back = slower</span></div>
-  <footer class="player">
+  <footer id="song-player" class="player">
     <button id="player-toggle" class="player-toggle" disabled aria-label="Play carol">▶</button>
     <div class="track-info"><span class="eyebrow">YOU ARE PLAYING</span><b><span id="track-title">Jingle Bells</span> <span>— lead + ensemble</span></b></div>
     <span id="elapsed" class="time">0:00</span><div class="song-progress" role="progressbar" aria-label="Carol progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="song-progress-fill"></i></div><span id="duration" class="time">${timeLabel(level.duration)}</span>
     <button id="mute" class="quiet-button mute-button" aria-label="Mute all audio">♪</button><input id="volume" type="range" min="0" max="100" value="75" aria-label="Master volume" /><button id="audio-button" class="quiet-button audio-button" aria-controls="audio-panel" aria-expanded="false">Mix</button><button id="credits-button" class="credits-button" aria-label="Music credits">ⓘ</button>
-    ${audioMarkup}
   </footer>
+  <nav id="menu-utilities" class="menu-utilities" aria-label="Sound and credits"><button id="menu-sound" class="quiet-button" aria-controls="audio-panel" aria-expanded="false">Sound</button><button id="menu-credits" class="text-button">Credits &amp; Licenses</button></nav>
+  ${audioMarkup}
   ${scoresMarkup}
-  ${instrumentsMarkup(carols)}
-  <dialog id="credits" class="credits-dialog"><button id="close-credits" class="quiet-button dialog-close" aria-label="Close music credits">×</button>
-    <span class="eyebrow">THE SOUND OF CHRISTMAS</span><h2>Music & credits</h2>
-    <p><strong id="credit-title"></strong>. Arrangement by <a id="credit-source" target="_blank" rel="noopener"></a>, used under <a id="credit-license" target="_blank" rel="noopener"></a>.</p>
-    <p id="credit-coverage"></p>
-    <p>Your reindeer plays your selected parts. Unselected instruments accompany you automatically using the source MIDI parts and General MIDI SoundFont instruments. Drums remain automatic. Centered hits ring in tune; less accurate hits sound progressively off-key. Misses leave gaps, but flying back through them plays them late while the song continues.</p>
-    <p class="small-note">Sound engine: SpessaSynth core (Apache 2.0). MIDI import: @tonejs/midi (MIT). Instruments: <a href="https://schristiancollins.com/generaluser.php" target="_blank" rel="noopener">GeneralUser GS by S. Christian Collins</a>, under its included licence. <a href="${import.meta.env.BASE_URL}audio/THIRD_PARTY.md" target="_blank" rel="noopener">Full instrument and software licences</a>. Christmas Eve Lights is an original SheetSound composition. SheetSound arrangements are licensed for game use.</p>
-    <p class="small-note">The earlier reference recording by Kevin MacLeod remains bundled unchanged under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>. It does not play during the flight. <a href="https://commons.wikimedia.org/wiki/File:Jingle_Bells_(ISRC_USUAN1100187).mp3" target="_blank" rel="noopener">Recording source</a>.</p>
-  </dialog>
+  ${developer ? instrumentsMarkup(carols) : ""}
+  ${creditsMarkup(carols)}
 </main>`);
 
 const worldView = new WorldView(world);
@@ -121,23 +129,25 @@ const setText = (id: string, text: string) => { const el = $(id); if (el.textCon
 function fitOverlay(): void {
   const overlay = $("overlay");
   if (overlay.hidden) return;
-  const card = [$("intro"), $("world-map-card"), $("pause-card"), $("results")].find(el => !el.hidden);
+  const card = [$("home-card"), $("intro"), $("world-map-card"), $("help-card"), $("pause-card"), $("results")].find(el => !el.hidden);
   if (!card) return;
   const scale = Math.min(1, (overlay.clientWidth - 16) / card.offsetWidth, (overlay.clientHeight - 16) / card.offsetHeight);
   card.style.transform = `scale(${Math.max(0, scale)})`;
 }
 if (typeof ResizeObserver !== "undefined") {
   const overlayObserver = new ResizeObserver(fitOverlay);
-  for (const id of ["overlay", "intro", "world-map-card", "pause-card", "results"]) overlayObserver.observe($(id));
+  for (const id of ["overlay", "home-card", "intro", "world-map-card", "help-card", "pause-card", "results"]) overlayObserver.observe($(id));
 }
 const transport = new MusicTransport(level.duration, level.bpm, level.score.beatsPerBar,
-  level.score.intro + level.score.pickupBeats * 60 / level.bpm, level.backing);
+  level.score.intro + level.score.pickupBeats * 60 / level.bpm, level.backing, DIFFICULTIES[difficulty]);
 const audioPanel = new AudioPanel(transport, new AudioPreferences(browserStorage()));
+const guide = new HelpGuide(initialSong, () => transport.mix);
+const credits = new CreditsPanel(carols, () => { pause(); guide.suspend(); });
 let melody = new MelodyMap(level.notes);
 let flight = new FlightController(melody);
 let scene = new GameScene(level, {}, flight);
 let songTitle = new SongTitle(level.title, level.seed, songTitleStart(level.journey.legs[0]));
-let session = new GameSession(level, melody);
+let session = new GameSession(level, melody, DIFFICULTIES[difficulty]);
 type Status = "loading" | "ready" | "starting" | "takeoff" | "travelling" | "playing" | "paused" | "results" | "error";
 let status: Status = "loading";
 const keys = new Set<string>();
@@ -149,15 +159,16 @@ let feedbackUntil = 0;
 let busy = false;
 let runId = 0;
 let resultTallyStart = 0;
+let loadId = 0;
 function timeLabel(time: number): string { return `${Math.floor(Math.max(0, time) / 60)}:${String(Math.floor(Math.max(0, time) % 60)).padStart(2, "0")}`; }
 const running = () => status === "playing" || status === "takeoff" || status === "travelling";
 const flightStatus = (): Status => {
   const leg = journeyAt(level.journey, transport.time);
   return leg ? leg.kind === "departure" && transport.time < 3 ? "takeoff" : "travelling" : "playing";
 };
-const scores = new ScorePanel(carols, () => pause());
-for (const song of carols) scores.refresh(song.id, arrangeSong(song, preferences.load(song)).challenge);
-new InstrumentPanel(carols, () => ({ song: carols.find(song => song.id === level.id) ?? initialSong, selection: level.challenge.selection }),
+const scores = new ScorePanel(carols, () => { pause(); guide.suspend(); }, developer, selected => ({ best: worldScores.best(difficultyKey(world.key, selected)), persistent: worldScores.persistent }));
+for (const song of carols) scores.refresh(song.id, arrangeSong(song, developer ? preferences.load(song) : defaultSelection(song), difficulty).challenge);
+if (developer) new InstrumentPanel(carols, () => ({ song: carols.find(song => song.id === level.id) ?? initialSong, selection: level.challenge.selection }),
   (selection, song) => chooseSong(song.id, selection), () => transport.mix);
 
 function setStatus(next: Status): void {
@@ -166,12 +177,20 @@ function setStatus(next: Status): void {
   document.body.dataset.mode = isWorld ? "world" : "carol";
   const inRun = ["playing", "takeoff", "travelling", "starting", "paused"].includes(next);
   $("overlay").hidden = ["playing", "takeoff", "travelling"].includes(next);
-  $("intro").hidden = isWorld || !["ready", "loading", "error"].includes(next);
-  $("world-map-card").hidden = !isWorld || !["ready", "loading", "error"].includes(next);
+  const browsing = ["ready", "loading", "error"].includes(next);
+  document.body.dataset.page = browsing ? menuPage : "flight";
+  document.body.dataset.developer = String(developer);
+  $("home-card").hidden = !browsing || menuPage !== "home";
+  $("intro").hidden = !browsing || menuPage !== "song";
+  $("world-map-card").hidden = !browsing || menuPage !== "world";
+  $("help-card").hidden = !browsing || menuPage !== "help";
+  $("song-player").hidden = browsing && ["home", "help"].includes(menuPage);
+  $("menu-utilities").hidden = !$("song-player").hidden;
+  $("pause").hidden = browsing;
+  $("scores-button").hidden = browsing || isWorld;
   $("world-flight").hidden = !isWorld || !inRun;
   if (!isWorld || !running()) $("world-transition").hidden = true;
   $("world-summary").hidden = !isWorld;
-  $("scores-button").hidden = isWorld;
   $("share-score").hidden = isWorld;
   $("restart-paused").hidden = isWorld;
   setText("choose-song-paused", isWorld ? "End world flight" : "Choose another carol");
@@ -191,8 +210,10 @@ function setStatus(next: Status): void {
   $("player-toggle").setAttribute("aria-label", running() ? "Pause carol" : "Play carol");
   $<HTMLButtonElement>("resume").disabled = next === "starting";
   $("resume").textContent = next === "starting" ? "Starting the music…" : "Continue the flight →";
+  for (const prefix of ["song", "world"]) syncDifficultyButtons(prefix, difficulty, !["ready", "error"].includes(next));
   $<HTMLSelectElement>("song-select").disabled = !["ready", "error"].includes(next);
-  $<HTMLButtonElement>("instruments-button").disabled = !["ready", "error"].includes(next);
+  if (developer) $<HTMLButtonElement>("instruments-button").disabled = !["ready", "error"].includes(next);
+  if (developer) $<HTMLButtonElement>("developer-open").disabled = !["ready", "error"].includes(next);
   $("choose-song-paused").hidden = next !== "paused";
   if (next !== "playing") {
     keys.clear(); pointerHeight = null; pointerHorizontal = null;
@@ -202,15 +223,19 @@ function setStatus(next: Status): void {
 }
 
 async function load(): Promise<void> {
+  const token = ++loadId;
   setStatus("loading"); $<HTMLButtonElement>("start").disabled = true;
   $("start-label").textContent = "Loading the carol…";
   $("world-load-message").textContent = "Preparing the world flight…";
   try {
-    await transport.load(); setStatus("ready"); $("start-label").textContent = "Take flight";
+    await transport.load();
+    if (token !== loadId) return;
+    setStatus("ready"); $("start-label").textContent = "Take flight";
     $("load-message").textContent = "Sound on. Christmas is waiting.";
     $("world-load-message").textContent = "Depart the North Pole, then follow the night. Move or drag to steer; forward flies faster.";
     $("world-start").innerHTML = "Begin world flight <span>↗</span>";
   } catch (error) {
+    if (token !== loadId) return;
     setStatus("error"); $("start-label").textContent = "Try loading again";
     $("load-message").textContent = error instanceof Error ? error.message : "The carol couldn't load.";
     $("world-load-message").textContent = $("load-message").textContent;
@@ -220,7 +245,7 @@ async function load(): Promise<void> {
 }
 
 async function start(restart = false): Promise<void> {
-  if (busy) return;
+  if (busy || !["song", "world"].includes(menuPage) || ["loading", "starting"].includes(status)) return;
   if (status === "error") { await load(); return; }
   busy = true;
   const token = ++runId;
@@ -228,7 +253,7 @@ async function start(restart = false): Promise<void> {
     scores.clearRun();
     if (melody instanceof WorldMelodyMap) melody.setTime(0);
     worldSceneIndex = -1;
-    transport.reset(); session = new GameSession(level, melody); flight.reset(); flight.begin(); scene.reset();
+    transport.reset(); session = new GameSession(level, melody, DIFFICULTIES[difficulty]); flight.reset(); flight.begin(); scene.reset();
     songTitle = new SongTitle(isWorld ? world.chapters[0].song.title : level.title, level.seed,
       songTitleStart(level.journey.legs[0]));
     resultTallyStart = 0;
@@ -288,8 +313,8 @@ function finish(): void {
   session.advance(transport.time, flight.height, transport.rate, scene.encounterTime(transport.time));
   session.finish(); keys.clear(); transport.pause();
   if (isWorld) {
-    worldScores.record(world.key, session.finalScore);
-    setText("result-personal", `World best: ${worldScores.best(world.key)!.toLocaleString()}${worldScores.persistent ? " · Saved in this browser" : " · This visit only"}`);
+    worldScores.record(difficultyKey(world.key, session.difficulty.id), session.finalScore);
+    setText("result-personal", `World best: ${worldScores.best(difficultyKey(world.key, difficulty))!.toLocaleString()}${worldScores.persistent ? " · Saved in this browser" : " · This visit only"}`);
     $("world-summary").innerHTML = worldView.summary(session.resolved);
   } else scores.complete(level.challenge.key, session.finalScore);
   setText("result-eyebrow", isWorld ? "WORLD ROUTE COMPLETE · 12 / 12 VISITED" : "THE CAROL IS COMPLETE");
@@ -309,18 +334,26 @@ function finish(): void {
 }
 
 function refreshSong(): void {
+  const profile = DIFFICULTIES[difficulty];
+  for (const prefix of ["song", "world"]) {
+    syncDifficultyButtons(prefix, difficulty, !["ready", "error"].includes(status));
+    setText(`${prefix}-difficulty-summary`, `${profile.minRate}×–${profile.maxRate}× speed · ${Math.round(profile.zoneScale * 100)}% hit zones · up to ${(TUNING.speedBonusBase ** (profile.maxRate - 1)).toFixed(2)}× final score`);
+  }
+  setText("world-duration", `${timeLabel(world.level.duration / profile.cruiseRate)} at cruise`);
+  setText("score-difficulty", `${profile.label.toUpperCase()} \u00b7 DELIVERY SCORE`);
+  setText("flight-difficulty", `${profile.label.toUpperCase()} TEMPO`);
   if (!isWorld) scores.refresh(level.id, level.challenge);
   else {
-    const best = worldScores.best(world.key);
+    const best = worldScores.best(difficultyKey(world.key, difficulty));
     setText("world-best", `World best: ${best === null ? "Your first journey awaits" : best.toLocaleString() + " Christmas Magic"}`);
   }
   const index = String(carols.findIndex(song => song.id === level.id) + 1).padStart(2, "0");
   $<HTMLSelectElement>("song-select").value = level.id;
   setText("song-number", index);
-  setText("song-summary", `${timeLabel(level.duration)} at cruise · ${level.notes.length} melody targets · ${Math.round(level.bpm)} BPM`);
+  setText("song-summary", `${timeLabel(level.duration / profile.cruiseRate)} at cruise · ${level.notes.length} melody targets · ${Math.round(level.bpm)} BPM`);
   setText("track-title", isWorld ? chapterAt(world, transport.time).song.title : level.title);
-  setText("result-song", level.title);
-  setText("parts-summary", level.challenge.selection.tracks.length > 2
+  setText("result-song", `${level.title} · ${profile.label}`);
+  if (developer) setText("parts-summary", level.challenge.selection.tracks.length > 2
     ? `${level.challenge.selection.lead ? "Arranged melody + " : ""}${level.challenge.selection.tracks.length} playable parts`
     : level.challenge.label);
   setText("duration", timeLabel(level.duration));
@@ -328,24 +361,35 @@ function refreshSong(): void {
   fitOverlay();
 }
 
-function refreshCredits(song: typeof initialSong): void {
-  setText("credit-title", `${song.title} — ${song.score.composer}`);
-  setText("credit-source", song.score.arranger);
-  $("credit-source").setAttribute("href", song.score.sourcePage);
-  setText("credit-license", song.score.license);
-  $("credit-license").setAttribute("href", song.score.licenseUrl ?? "https://creativecommons.org/publicdomain/zero/1.0/");
-  setText("credit-coverage", `${song.score.importedVoices} selected voices in ${song.notes.length} playable groups; ${song.score.automaticNotes} accompaniment notes play automatically. All ${song.score.sourceNotes} MIDI notes are included. Hit any member of a joined group to play it all.`);
+function refreshCredits(song: typeof initialSong): void { credits.refresh(song); }
+
+function browse(page: MenuPage): void {
+  guide.close(); audioPanel.close(false);
+  menuPage = page; setStatus(status); fitOverlay();
+}
+function home(): void {
+  ++runId; transport.reset(); busy = false; scores.clearRun();
+  browse("home");
+  if (!["loading", "error"].includes(status)) setStatus("ready");
+  $("single-open").focus({ preventScroll: true });
+}
+async function singleSong(): Promise<void> {
+  browse("song");
+  if (isWorld) await chooseSong(selectedSongId);
+  $("song-select").focus({ preventScroll: true });
 }
 
 async function chooseWorld(): Promise<void> {
-  if (busy || !["ready", "error", "paused", "results"].includes(status)) return;
+  if (busy || !["loading", "ready", "error", "paused", "results"].includes(status)) return;
+  browse("world");
   ++runId; scores.clearRun(); isWorld = true; worldSceneIndex = -1;
-  level = world.level;
+  level = { ...world.level, challenge: { ...world.level.challenge, key: difficultyKey(world.key, difficulty),
+    difficulty, label: `World Journey · Arranged melody · ${DIFFICULTIES[difficulty].label}` } };
   transport.setSong(level.duration, level.bpm, level.score.beatsPerBar, 0, level.backing);
   melody = new WorldMelodyMap(world); flight = new FlightController(melody);
   scene = new GameScene(level, {}, flight, note => chapterAt(world, note.time).scenery);
   scene.setRegion(world.chapters[0].scenery);
-  session = new GameSession(level, melody); resultTallyStart = 0;
+  session = new GameSession(level, melody, DIFFICULTIES[difficulty]); resultTallyStart = 0;
   $("feedback").textContent = ""; $("world-summary").innerHTML = "";
   $("world-start").innerHTML = "Begin world flight <span>↗</span>";
   worldView.inspect(0); refreshSong(); resize();
@@ -353,12 +397,13 @@ async function chooseWorld(): Promise<void> {
 }
 
 async function chooseSong(id: string, selection?: InstrumentSelection): Promise<void> {
-  if (busy || !["ready", "error", "paused", "results"].includes(status)) return;
+  if (busy || !["loading", "ready", "error", "paused", "results"].includes(status)) return;
   if (isWorld && status === "paused") return;
   const song = carols.find(carol => carol.id === id);
   if (!song) { $<HTMLSelectElement>("song-select").value = level.id; return; }
-  const chosen = stageCarol(arrangeSong(song, selection ?? preferences.load(song)));
-  if (selection) preferences.save(song, chosen.challenge.selection);
+  const chosen = stageCarol(arrangeSong(song, developer ? selection ?? preferences.load(song) : defaultSelection(song), difficulty));
+  selectedSongId = song.id; menuPage = "song";
+  if (developer && selection) preferences.save(song, chosen.challenge.selection);
   isWorld = false;
   ++runId;
   scores.clearRun();
@@ -368,7 +413,7 @@ async function chooseSong(id: string, selection?: InstrumentSelection): Promise<
   setStatus("ready");
   level = chosen;
   melody = new MelodyMap(level.notes); flight = new FlightController(melody);
-  scene = new GameScene(level, {}, flight); session = new GameSession(level, melody);
+  scene = new GameScene(level, {}, flight); session = new GameSession(level, melody, DIFFICULTIES[difficulty]);
   resultTallyStart = 0;
   $("spirit-meter").classList.remove("spirit-pop");
   $("feedback").textContent = "";
@@ -377,10 +422,25 @@ async function chooseSong(id: string, selection?: InstrumentSelection): Promise<
   await load();
 }
 
+async function chooseDifficulty(value: string): Promise<void> {
+  if (busy || !["ready", "error"].includes(status) || !isDifficulty(value)) return;
+  difficulty = value;
+  saveDifficulty(browserStorage(), difficulty);
+  transport.setDifficulty(DIFFICULTIES[difficulty]);
+  for (const song of carols) scores.refresh(song.id,
+    arrangeSong(song, developer ? preferences.load(song) : defaultSelection(song), difficulty).challenge);
+  if (isWorld) await chooseWorld(); else await chooseSong(level.id, level.challenge.selection);
+}
+for (const prefix of ["song", "world"]) bindDifficultyButtons(prefix, id => { void chooseDifficulty(id); });
 $("start").addEventListener("click", () => void start());
 $("world-open").addEventListener("click", () => void chooseWorld());
 $("world-start").addEventListener("click", () => void start());
-$("world-back").addEventListener("click", () => void chooseSong(initialSong.id));
+$("world-back").addEventListener("click", home);
+$("single-open").addEventListener("click", () => void singleSong());
+for (const id of ["song-back", "help-back", "home-paused", "home-results"]) $(id).addEventListener("click", home);
+$("help-open").addEventListener("click", () => { browse("help"); guide.show(); fitOverlay(); $("help-next").focus({ preventScroll: true }); });
+$("home-scores").addEventListener("click", () => scores.open());
+if (developer) $("developer-open").addEventListener("click", async () => { await singleSong(); $("instruments-button").click(); });
 $("scores-button").addEventListener("click", () => scores.open());
 $("share-score").addEventListener("click", () => scores.open(true));
 $("resume").addEventListener("click", () => void start());
@@ -391,8 +451,7 @@ $("choose-song-paused").addEventListener("click", () => void (isWorld ? chooseWo
 $("choose-song-results").addEventListener("click", () => void (isWorld ? chooseWorld() : chooseSong(level.id)));
 $("pause").addEventListener("click", () => running() ? pause() : void start());
 $("player-toggle").addEventListener("click", () => running() ? pause() : void start());
-$("credits-button").addEventListener("click", () => { pause(); $<HTMLDialogElement>("credits").showModal(); });
-$("close-credits").addEventListener("click", () => $<HTMLDialogElement>("credits").close());
+for (const id of ["credits-button", "menu-credits"]) $(id).addEventListener("click", () => credits.show(isWorld ? chapterAt(world, transport.time).song : level, $(id)));
 transport.addEventListener("ended", finish);
 transport.addEventListener("interrupted", () => pause("Your browser suspended the sound. Press Continue to resume your flight."));
 
@@ -400,19 +459,21 @@ const flightKeys = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "Arr
 window.addEventListener("keydown", (event) => {
   if (event.defaultPrevented) return;
   const code = flightKey(event);
-  if ($<HTMLDialogElement>("credits").open || $<HTMLDialogElement>("scores-dialog").open || $<HTMLDialogElement>("instruments-dialog").open) return;
+  if ($<HTMLDialogElement>("credits").open || $<HTMLDialogElement>("scores-dialog").open || (developer && $<HTMLDialogElement>("instruments-dialog").open)) return;
   if (audioPanel.open && code === "Escape") {
     event.preventDefault(); if (!event.repeat) audioPanel.close(); return;
   }
   if ((event.target as HTMLElement).closest?.("#audio-panel")) return;
   if (code === "Escape") {
     if (event.repeat) return;
-    event.preventDefault(); if (status === "paused") void start(); else pause(); return;
+    event.preventDefault();
+    if (["ready", "loading", "error"].includes(status) && menuPage !== "home") home();
+    else if (status === "paused") void start(); else pause(); return;
   }
   if ((event.target as HTMLElement).matches("input, select, button, a")) return;
   if (code === "Space") {
     event.preventDefault();
-    if (!event.repeat && status === "ready") void start();
+    if (!event.repeat && status === "ready" && ["song", "world"].includes(menuPage)) void start();
   }
   if (flightKeys.includes(code) && status === "playing") {
     event.preventDefault(); keys.add(code);
@@ -465,6 +526,7 @@ window.addEventListener("resize", resize); refreshSong(); resize();
 
 function render(now: number): void {
   const dt = Math.min(Math.max(0, (now - last) / 1000), 0.05); last = now;
+  guide.frame(dt);
   transport.update();
   if (isWorld) {
     const chapter = chapterAt(world, transport.time);
@@ -498,7 +560,8 @@ function render(now: number): void {
   }
   document.body.dataset.flight = flight.phase;
   document.body.dataset.travel = journeyAt(level.journey, transport.time)?.kind ?? "none";
-  scene.update(dt, transport.time, transport.rate, active || status === "ready" || status === "loading");
+  scene.update(dt, transport.time, transport.rate, active || status === "ready" || status === "loading",
+    session.multiplier, window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, session.tierProgress);
   handleDeliveries(collected);
   scene.draw(ctx!, session, transport.time, active);
   if (active) songTitle.draw(ctx!, innerWidth, innerHeight, transport.time,

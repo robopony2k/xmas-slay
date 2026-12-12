@@ -258,3 +258,106 @@ kbd { display: inline-block; min-width: 24px; padding: 4px 5px; margin: 0 2px; b
   .review-heading .small-note { font-size: 10px; }
   .review-song-choice { align-items: flex-start; }
 }
+
+/* Four quiet choices, with setup and teaching on their own screens. */
+.home-card, .song-card, .help-card { display: block; }
+.home-card { width: min(460px, 100%); padding: 25px 28px 20px; }
+.home-card h1 { font-size: clamp(38px, 6vw, 56px); }
+.home-card .ornament { margin: 12px 0 7px; }
+.home-choices { display: grid; gap: 8px; margin-top: 25px; }
+.menu-choice { display: flex; align-items: center; gap: 16px; min-height: 56px; width: 100%; padding: 12px 16px; text-align: left; border: 1px solid var(--gold-border); border-radius: 7px; color: var(--cream); background: #ffffff06; font-size: 15px; }
+.menu-choice:first-child { background: linear-gradient(120deg, var(--cranberry-light), var(--cranberry)); border-color: #ef9a8980; }
+.menu-choice > span:first-child { width: 24px; text-align: center; color: var(--gold); font-size: 22px; }
+.menu-choice > span:last-child { margin-left: auto; color: var(--gold); }
+.menu-choice small { display: block; color: #e4dfc9; font-size: 10px; margin-top: 3px; font-weight: 400; }
+.song-card h2, .help-card h2 { margin: 10px 0 18px; color: var(--cream); font: 34px/1.15 Georgia, serif; }
+.song-card .level-card { margin-bottom: 16px; }
+.menu-utilities { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); padding: 3px 14px; border: 1px solid var(--gold-border); border-radius: 8px; background: #071f17ed; display: flex; gap: 22px; justify-content: center; align-items: center; pointer-events: auto; z-index: 5; }
+.menu-utilities .text-button { padding: 10px 4px; min-height: 44px; }
+#game-ui > .audio-panel { position: absolute; bottom: 84px; right: 24px; z-index: 8; }
+.help-card { width: min(740px, 100%); padding: 18px 22px 14px; }
+.help-card h2 { font-size: 30px; margin: 7px 0 12px; }
+.help-stage { position: relative; width: 100%; border: 1px solid var(--gold-border); border-radius: 8px; overflow: hidden; background: #091b2a; }
+#help-scene { position: static; display: block; width: 100%; height: auto; aspect-ratio: 1000 / 430; touch-action: auto; }
+.help-readout { position: absolute; left: 10px; top: 9px; right: 10px; padding: 5px; color: var(--cream); font-size: 12px; text-align: left; text-shadow: 0 1px 4px #000; }
+.help-meter { position: absolute; bottom: 10px; left: 15px; right: 15px; height: 4px; background: #ffffff16; border-radius: 3px; overflow: hidden; }
+.help-meter i { display: block; height: 100%; background: var(--gold); }
+.help-caption { max-width: 620px; min-height: 3em; margin: 13px auto 0; font-size: 13px; line-height: 1.55; color: #e0e8d8; }
+.help-playback, .help-navigation { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; }
+.help-playback button, .help-navigation button { min-height: 40px; }
+.help-navigation { justify-content: space-between; }
+.help-navigation span { color: var(--gold); font-size: 11px; }
+.help-card .load-message { min-height: 0; }
+.help-card .load-message:empty { display: none; }
+.world-personal-best { margin-top: 12px; padding: 10px; background: #ffffff08; border-radius: 5px; color: var(--gold); }
+select { font: inherit; }
+.difficulty-choice { display: grid; gap: 6px; margin: 12px 0; text-align: left; }
+.difficulty-label { color: var(--gold); font-size: 11px; }
+.difficulty-buttons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.difficulty-buttons button { min-width: 0; min-height: 40px; padding: 7px 3px; border: 1px solid var(--gold-border); border-radius: 5px; background: var(--pine-deep); color: var(--cream); font-size: 12px; }
+.difficulty-buttons [aria-pressed="true"], .difficulty-buttons [aria-selected="true"] { background: var(--cranberry); border-color: var(--gold); box-shadow: inset 0 -2px var(--gold); font-weight: 600; }
+.difficulty-choice .small-note { margin: 0; font-size: 10px; line-height: 1.4; }
+@media (max-height: 540px) and (min-width: 500px) {
+  body[data-developer="false"] .song-card { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; grid-template-areas: "heading difficulty" "title difficulty" "song best" "song start" "back message"; }
+  body[data-developer="false"] .song-card > .eyebrow { grid-area: heading; }
+  body[data-developer="false"] .song-card h2 { grid-area: title; font-size: 27px; margin: 5px 0; }
+  body[data-developer="false"] .song-card .level-card { grid-area: song; margin: 0; }
+  body[data-developer="false"] .song-card .difficulty-choice { grid-area: difficulty; margin: 0; }
+  body[data-developer="false"] .song-card #personal-summary { grid-area: best; margin: 4px 0; font-size: 10px; }
+  body[data-developer="false"] .song-card #start { grid-area: start; margin-top: 3px; }
+  body[data-developer="false"] .song-card #song-back { grid-area: back; padding: 7px 0; }
+  body[data-developer="false"] .song-card #load-message { grid-area: message; margin: 4px 0; font-size: 9px; min-height: 0; }
+}
+#scores-difficulty { margin: 0 0 16px; }
+.scores-dialog > .difficulty-buttons { position: sticky; top: 0; z-index: 1; padding: 4px 0; background: var(--pine); }
+@media (max-height: 540px) {
+  .scores-dialog { padding: 22px 14px 14px; }
+  .scores-dialog h2 { font-size: 22px; margin: 6px 20px 10px 0; }
+  .scores-dialog > .eyebrow { font-size: 8px; letter-spacing: 1px; margin-right: 25px; }
+  .scores-dialog .score-tabs { gap: 6px; margin-bottom: 8px; }
+  .scores-dialog .score-tabs button, .scores-dialog .difficulty-buttons button { min-height: 34px; padding: 6px; font-size: 11px; }
+  #scores-difficulty { margin-bottom: 10px; }
+}
+button:focus-visible, select:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.credits-dialog { width: min(580px, calc(100vw - 24px)); position: fixed; inset: 0; margin: auto; height: max-content; max-height: none; overflow: hidden; padding: 30px 24px 22px; transform-origin: center; }
+.credits-dialog h2 { font: 30px Georgia, serif; margin: 7px 0 16px; color: var(--cream); }
+.credits-tabs { display: flex; gap: 6px; margin-bottom: 18px; }
+.credits-tabs button { flex: 1; min-height: 44px; padding: 7px; font-size: 11px; }
+.credits-tabs [aria-pressed="true"] { background: var(--cranberry); }
+.credits-dialog label { display: block; color: var(--muted); font-size: 11px; }
+.credits-dialog select { width: 100%; padding: 8px; margin-top: 5px; background: var(--pine-deep); color: var(--cream); border: 1px solid var(--gold-border); border-radius: 5px; }
+@media (max-width: 450px) {
+  .home-card { padding: 20px; }
+  .home-choices { margin-top: 18px; }
+  .help-card { padding: 16px 12px 12px; }
+  .help-card h2 { font-size: 26px; }
+  .help-caption { font-size: 12px; }
+  .help-readout { font-size: 10px; }
+  #game-ui > .audio-panel { right: 8px; bottom: 76px; }
+  .credits-dialog { padding: 28px 16px 16px; }
+  .credits-tabs { gap: 4px; }
+  .credits-tabs button { font-size: 10px; }
+}
+@media (max-height: 540px) and (min-width: 500px) {
+  .home-card { display: grid; grid-template-columns: .85fr 1.15fr; gap: 0 24px; width: min(680px, 100%); padding: 16px 22px; }
+  .home-card .edition, .home-card .ornament, .home-card h1 { grid-column: 1; }
+  .home-card .edition { font-size: 7px; letter-spacing: 1px; }
+  .home-card .ornament { margin: 0; }
+  .home-card h1 { font-size: 39px; }
+  .home-choices { grid-column: 2; grid-row: 1 / span 4; margin: 0; gap: 5px; }
+  .menu-choice { min-height: 42px; padding: 7px 10px; font-size: 13px; gap: 10px; }
+  .menu-choice small { font-size: 9px; }
+  .help-card { display: grid; grid-template-columns: 1.05fr 1fr; gap: 0 18px; width: min(850px, 100%); padding: 12px 18px; }
+  .help-card > .eyebrow { grid-column: 2; grid-row: 1; }
+  .help-card h2 { grid-column: 2; grid-row: 2; font-size: 25px; margin: 4px 0 6px; }
+  .help-stage { grid-column: 1; grid-row: 1 / span 5; align-self: center; }
+  .help-caption { grid-column: 2; grid-row: 3; margin: 0; font-size: 12px; }
+  .help-card #help-keys { grid-column: 2; grid-row: 4; font-size: 9px; margin-top: 5px; }
+  .help-playback { grid-column: 2; grid-row: 5; gap: 5px; margin-top: 6px; }
+  .help-playback button { font-size: 10px; padding: 6px; min-height: 34px; }
+  .help-card .load-message { grid-column: 1 / -1; grid-row: 7; }
+  .help-navigation { grid-column: 1; grid-row: 6; margin-top: 8px; gap: 6px; }
+  .help-navigation button { min-height: 32px; padding: 6px; font-size: 10px; }
+  .help-card #help-back { grid-column: 2; grid-row: 6; padding-top: 8px; }
+  .menu-utilities { bottom: 5px; }
+}

@@ -76,7 +76,7 @@ test('Silent Night renders its staff at the same pitch projection as the notehea
     scene.resize(w,h);scene.update(0,6,1,false);
     let move;
     const ctx = new Proxy({}, {get:(_target,key) => {
-      if(key==='createLinearGradient')return ()=>({addColorStop(){}});
+      if(key==='createLinearGradient'||key==='createRadialGradient')return ()=>({addColorStop(){}});
       if(key==='moveTo')return (x,y)=>{move=[x,y];};
       if(key==='lineTo')return (x,y)=>{if(move?.[0]===0 && x===w && move[1]===y)lines.push(y);};
       if(key==='fillText')return text=>labels.push(text);

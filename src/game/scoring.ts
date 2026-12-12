@@ -1,10 +1,11 @@
 import { TUNING } from "./types";
+import { DIFFICULTIES, type DifficultyProfile } from "./difficulty";
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
-export function hitPrecision(heightError: number, timingError: number): number {
-  const heightFactor = 1 - TUNING.precisionLossPerAxis * clamp01(heightError / TUNING.goodHeight);
-  const timingFactor = 1 - TUNING.precisionLossPerAxis * clamp01(Math.abs(timingError) / TUNING.good);
+export function hitPrecision(heightError: number, timingError: number, difficulty: DifficultyProfile = DIFFICULTIES.normal): number {
+  const heightFactor = 1 - TUNING.precisionLossPerAxis * clamp01(heightError / difficulty.goodHeight);
+  const timingFactor = 1 - TUNING.precisionLossPerAxis * clamp01(Math.abs(timingError) / difficulty.good);
   return heightFactor * timingFactor;
 }
 
@@ -19,6 +20,8 @@ type RateSegment = { from: number; to: number; rate: number };
 /** Source-song intervals describe active playback; stationary audio adds no time. */
 export class ApproachSpeedHistory {
   private readonly segments: RateSegment[] = [];
+
+  constructor(readonly difficulty: DifficultyProfile = DIFFICULTIES.normal) {}
 
   record(from: number, to: number, rate: number): void {
     if (to <= from) return;
@@ -38,12 +41,12 @@ export class ApproachSpeedHistory {
       realDuration += duration;
       if (realDuration >= TUNING.speedScoreWindow) break;
     }
-    return realDuration > 0 ? Math.max(TUNING.minRate, Math.min(TUNING.maxRate, songDuration / realDuration)) : 1;
+    return realDuration > 0 ? Math.max(this.difficulty.minRate, Math.min(this.difficulty.maxRate, songDuration / realDuration)) : this.difficulty.cruiseRate;
   }
 
   prune(time: number): void {
     // Prune after judgments so even a stalled frame can resolve older crossings.
-    const keepFrom = time - TUNING.speedScoreWindow * TUNING.maxRate - TUNING.roof;
+    const keepFrom = time - TUNING.speedScoreWindow * this.difficulty.maxRate - this.difficulty.roof;
     while (this.segments.length > 1 && this.segments[0].to < keepFrom) this.segments.shift();
   }
 }

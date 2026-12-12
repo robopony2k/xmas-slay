@@ -1,4 +1,5 @@
-import { TUNING, type Delivery } from "./types";
+import { type Delivery } from "./types";
+import { DIFFICULTIES } from "./difficulty";
 import type { DrumHit, DrumSound } from "./rhythm";
 import { DRUMS, percussionBuffer } from "./percussion";
 import { channelGain, normalizeMix, type AudioMix } from "./audio-mix";
@@ -26,8 +27,9 @@ export function bellTone(result: Delivery, pitch = result.note?.pitch): { freque
   const semitone = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[match[1]]!;
   const midi = (Number(match[3]) + 1) * 12 + semitone + (match[2] === "#" ? 1 : match[2] === "b" ? -1 : 0);
   const imprecision = Math.max(0, Math.min(1, (1 - result.precisionFactor) / 0.75));
-  const roofError = Math.max(0, Math.min(1, ((result.heightError ?? TUNING.roofHeight) - TUNING.goodHeight) /
-    (TUNING.roofHeight - TUNING.goodHeight)));
+  const difficulty = DIFFICULTIES[result.difficulty ?? "normal"];
+  const roofError = Math.max(0, Math.min(1, ((result.heightError ?? difficulty.roofHeight) - difficulty.goodHeight) /
+    (difficulty.roofHeight - difficulty.goodHeight)));
   // Judgment labels never flatten the accuracy curve: even a slightly off-center
   // Perfect sounds slightly flat. Roof near-passes vary with closest altitude.
   const cents = -(result.judgment === "roof"

@@ -15,7 +15,11 @@ function recording() {
   const state = { globalAlpha: 1, fillStyle: '', strokeStyle: '' };
   const ctx = new Proxy(state, { get(target, key) {
     if (key in target) return target[key];
-    if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop() {} });
+    if (key === 'createLinearGradient' || key === 'createRadialGradient') return (...args) => {
+      const gradient = { kind: key, args, stops: [] };
+      gradient.addColorStop = (offset, color) => gradient.stops.push([offset, color]);
+      return gradient;
+    };
     return (...args) => {
       for (const arg of args) if (typeof arg === 'number') assert(Number.isFinite(arg), `${String(key)}: finite geometry`);
       assert(Number.isFinite(target.globalAlpha) && target.globalAlpha >= 0 && target.globalAlpha <= 1);
@@ -134,7 +138,7 @@ test('one source-second border dissolve has correct endpoints, freezes on pause,
   scene.setRegion(null); assert.equal(render(0).length, 0, 'standalone sky has no regional landmarks');
 });
 
-test('landmarks draw behind clouds and hills in gameplay and every regional travel approach', () => {
+test('clouds draw behind landmarks and hills in gameplay and every regional travel approach', () => {
   const world = stageWorld(compileWorld()), scene = new GameScene(world.level, {}), session = new GameSession(world.level);
   scene.resize(1280, 720);
   const events = [];
@@ -144,7 +148,7 @@ test('landmarks draw behind clouds and hills in gameplay and every regional trav
     events.length = 0;
     const time = leg.start + (leg.kind === 'departure' ? 3 : 0) + 4;
     scene.update(0, time, 1, false); scene.draw(recording().ctx, session, time, false);
-    assert.deepEqual(events.slice(0, 3), ['landmarks', 'clouds', 'hills']);
+    assert.deepEqual(events.slice(0, 3), ['clouds', 'landmarks', 'hills']);
     assert.strictEqual(scene.region, leg.to);
     assert.equal(scene.landmarkTransition.start, leg.start + (leg.kind === 'departure' ? 3 : 0) + 2.2);
   }
@@ -152,7 +156,7 @@ test('landmarks draw behind clouds and hills in gameplay and every regional trav
   regular.drawLandmarkBackground = () => events.push('landmarks'); regular.clouds.draw = () => events.push('clouds');
   regular.drawLandscape = () => events.push('hills'); events.length = 0;
   regular.draw(recording().ctx, new GameSession(jingleBells), 12, false);
-  assert.deepEqual(events.slice(0, 3), ['landmarks', 'clouds', 'hills']);
+  assert.deepEqual(events.slice(0, 3), ['clouds', 'landmarks', 'hills']);
 });
 
 test('all panorama geometry is finite with balanced Canvas state and inherited opacity', () => {
@@ -161,5 +165,29 @@ test('all panorama geometry is finite with balanced Canvas state and inherited o
     drawLandmarks(rec.ctx, r.landmarks, w, h, 250000, r.sky, r.horizon, .5);
     assert.equal(rec.stack.length, 0); assert.equal(rec.ctx.globalAlpha, .4);
     assert(rec.calls.some(([name, , alpha]) => name === 'fill' && alpha === .2));
+  }
+});
+
+test('every regional song and travel phase keeps full-screen skies in the night brightness range', () => {
+  const w = 1280, h = 720, world = stageWorld(compileWorld());
+  const check = (scene, session, time) => {
+    const { ctx, calls } = recording(); scene.draw(ctx, session, time, false);
+    const backgrounds = calls.filter(([name, args, , fill]) => name === 'fillRect'
+      && args.join(',') === `0,0,${w},${h}` && fill?.kind === 'createLinearGradient');
+    assert(backgrounds.length, 'must inspect the actual painted sky');
+    for (const [, , , gradient] of backgrounds) for (const [, hex] of gradient.stops) {
+      const [r, g, b] = [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16));
+      assert((r * .2126 + g * .7152 + b * .0722) / 255 <= .222,
+        `${hex}: a song or travel sky must not restore a bright horizon`);
+    }
+  };
+  for (const { scenery } of chapterDefinitions) {
+    const scene = new GameScene(jingleBells, {}); scene.resize(w, h); scene.setRegion(scenery);
+    check(scene, new GameSession(jingleBells), 12);
+  }
+  const scene = new GameScene(world.level, {}), session = new GameSession(world.level); scene.resize(w, h);
+  for (const leg of world.level.journey.legs) for (const phase of [.1, 2.7, 4.8]) {
+    const time = leg.start + (leg.kind === 'departure' ? 3 : 0) + phase;
+    scene.update(0, time, 1, false); check(scene, session, time);
   }
 });

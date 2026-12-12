@@ -1,4 +1,6 @@
 import { BaseLayer, Layer, Vector2, viewState } from "./layers/base";
+import { drawChimneySmoke, drawWindowGlow, windowLevel } from "./ambient";
+import { mixSkyColor } from "./sky";
 import { clamp, mulberry32, noise1d, shadeColor, smoothBins, smoothstep, toRgba } from "./layers/utils";
 import { mouseWind, windConfig } from "./layers/wind";
 import type { WindTrailOptions } from "./layers/wind";
@@ -205,6 +207,15 @@ export class GradientSkyLayer extends BaseLayer {
       ];
   }
 
+  colorAt(fraction: number): string {
+    const stops = this.gradientStops;
+    const right = stops.findIndex(stop => stop.offset >= fraction);
+    const a = stops[Math.max(0, right < 0 ? stops.length - 1 : right - 1)];
+    const b = stops[right < 0 ? stops.length - 1 : right];
+    const color = mixSkyColor(a.color, b.color, (fraction - a.offset) / (b.offset - a.offset || 1));
+    return mixSkyColor("#000000", color, .8);
+  }
+
   draw(ctx: CanvasRenderingContext2D, camera: Vector2): void {
     const offset = this.parallaxOffset(camera);
     const gradient = ctx.createLinearGradient(0, 0 + offset.y, 0, this.height + offset.y);
@@ -214,6 +225,9 @@ export class GradientSkyLayer extends BaseLayer {
 
     ctx.save();
     ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, this.width, this.height);
+    // Shade only the sky so stars, scenery and flight keep their contrast.
+    ctx.fillStyle = "rgba(0, 0, 0, 0.2)";
     ctx.fillRect(0, 0, this.width, this.height);
     ctx.restore();
   }
@@ -1081,42 +1095,11 @@ export class VillageSilhouetteLayer extends BaseLayer {
         for (const win of house.windows) {
           const winX = x + win.x;
           const winY = y + win.y;
-          const centerX = winX + win.width / 2;
-        const centerY = winY + win.height / 2;
-
-        const flickerJitter =
-          win.flickerActive
-            ? 0.15 *
-              Math.sin(
-                this.time * win.flickerSpeed * 6 + win.flickerPhase + house.depth * 0.8
-              )
-            : 0;
-        const intensity = clamp(0, 1, win.intensity + flickerJitter);
+        const intensity = clamp(0, 1, win.intensity * windowLevel(this.time,
+          Math.floor(house.x * 71 + win.flickerPhase * 10000)));
 
         if (intensity > 0.02) {
-          const glow = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, win.width * 1.6);
-          glow.addColorStop(0, this.windowGlowColor);
-          glow.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(x - house.roofOverhang, y);
-          ctx.lineTo(x + house.width / 2, y - house.roofHeight);
-          ctx.lineTo(x + house.width + house.roofOverhang, y);
-          ctx.lineTo(x + house.width + house.roofOverhang, y + house.height);
-          ctx.lineTo(x - house.roofOverhang, y + house.height);
-          ctx.closePath();
-          ctx.clip();
-          ctx.globalAlpha = 0.55 * intensity;
-          ctx.fillStyle = glow;
-          ctx.fillRect(winX - win.width, winY - win.height, win.width * 3, win.height * 3);
-          // softer wall bloom to make windows feel luminous
-          const bloom = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, win.width * 3.2);
-          bloom.addColorStop(0, this.windowGlowColor);
-          bloom.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.globalAlpha = 0.25 * intensity;
-          ctx.fillStyle = bloom;
-          ctx.fillRect(winX - win.width * 2, winY - win.height * 2, win.width * 5, win.height * 5);
-          ctx.restore();
+          drawWindowGlow(ctx, winX, winY, win.width, win.height, intensity);
         }
 
         // frame
@@ -1657,6 +1640,7 @@ export class VillageSilhouetteLayer extends BaseLayer {
     }
   }
 
+  // Retain the seeded generation stream used by the village's existing layout.
   private generateSmokePuffs(): SmokePuff[] {
     const puffCount = 5 + Math.floor(this.rand() * 4);
     const puffs: SmokePuff[] = [];
@@ -1683,21 +1667,8 @@ export class VillageSilhouetteLayer extends BaseLayer {
     house: House
   ): void {
     const t = this.time;
-    for (const puff of house.smokePuffs) {
-      const life = puff.life;
-      const age = (t * 0.35 + puff.phase) % life;
-      const progress = clamp(0, 1, age / life);
-      const drift = Math.sin(progress * Math.PI * 2 + puff.phase) * puff.driftSpeed * (0.6 + progress * 0.6);
-      const dx = drift + puff.offsetX;
-      const dy = puff.offsetY - progress * puff.riseSpeed * life;
-      const radius = puff.radius * (1 + progress * 0.5);
-      const localAlpha = Math.max(0, alpha * 0.35 * (1 - progress) * 1.2);
-      ctx.fillStyle = this.smokeColor;
-      ctx.globalAlpha = localAlpha;
-      ctx.beginPath();
-      ctx.ellipse(anchorX + dx, anchorY + dy, radius * 0.9, radius, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    drawChimneySmoke(ctx, anchorX, anchorY, t, Math.floor((house.smokePuffs[0]?.phase ?? house.x) * 10000),
+      1, alpha, house.smokePuffs.length, this.smokeColor);
 
     if (!house.smokeBursts.length) return;
     ctx.fillStyle = this.smokeColor;
@@ -3128,9 +3099,11 @@ export class CloudsLayer extends BaseLayer {
   private readonly morphAmpY: number;
   private readonly morphAmpR: number;
   private readonly texturePuffCount: number;
+  private readonly sky: GradientSkyLayer;
 
-  constructor(width: number, height: number, options?: SceneOptions["clouds"]) {
+  constructor(width: number, height: number, options?: SceneOptions["clouds"], skyOptions?: SceneOptions["sky"]) {
     super(width, height, options?.parallax ?? 0.06);
+    this.sky = new GradientSkyLayer(width, height, skyOptions);
     this.seed = options?.seed ?? 731;
     this.minSpeed = options?.minSpeed ?? 0;
     this.maxSpeed = options?.maxSpeed ?? 0;
@@ -3153,7 +3126,7 @@ export class CloudsLayer extends BaseLayer {
 
   reset(): void { this.time = 0; }
 
-  draw(ctx: CanvasRenderingContext2D, camera: Vector2): void {
+  draw(ctx: CanvasRenderingContext2D, camera: Vector2, skyColorAt = (y: number) => this.sky.colorAt(y)): void {
     // Wrap only beyond the entire silhouette. Never wrap the camera itself:
     // that made visible clouds jump right at every camera modulo boundary.
     const margin = this.maxWidth * 2;
@@ -3164,7 +3137,7 @@ export class CloudsLayer extends BaseLayer {
       const x = ((worldX + margin) % span + span) % span - margin;
       ctx.save();
       ctx.translate(x - viewState.offsetX, cloud.y - viewState.offsetY - camera.y * this.parallax * depth);
-      this.drawCloud(ctx, cloud);
+      this.drawCloud(ctx, cloud, skyColorAt);
       ctx.restore();
     }
   }
@@ -3206,13 +3179,18 @@ export class CloudsLayer extends BaseLayer {
     this.clouds.sort((a, b) => a.depth - b.depth);
   }
 
-  private drawCloud(ctx: CanvasRenderingContext2D, cloud: Cloud): void {
+  private drawCloud(ctx: CanvasRenderingContext2D, cloud: Cloud, skyColorAt: (y: number) => string): void {
     const { width, height, lobes, texturePuffs, morphSpeed, alphaScale, seed } = cloud;
     const t = this.time * morphSpeed;
     const corridor = clamp(0, 1, 1 - Math.abs(cloud.y / this.height - 0.45) / 0.16);
     ctx.save();
-    ctx.globalAlpha = this.alpha * alphaScale * (1 - corridor * 0.45);
-    // Fill the whole silhouette once so overlaps don't become dark discs.
+    const strength = clamp(0, 1, this.alpha * alphaScale * (1 - corridor * 0.45));
+    if (strength === 0) { ctx.restore(); return; }
+    const inheritedAlpha = ctx.globalAlpha;
+    // Atmosphere is baked into an opaque palette, rather than using the moon
+    // or another cloud as the background for a translucent fill.
+    const color = (y: number, tint: string, weight: number) =>
+      mixSkyColor(skyColorAt((cloud.y + y) / this.height), tint, strength * weight);
     ctx.beginPath();
     ctx.ellipse(width * 0.5, 0, width * 0.5, height * 0.27, 0, 0, Math.PI * 2);
     for (const lobe of lobes) {
@@ -3223,13 +3201,14 @@ export class CloudsLayer extends BaseLayer {
       ctx.ellipse(dx, dy, radius, radius * 0.78, 0, 0, Math.PI * 2);
     }
     const body = ctx.createLinearGradient(0, -height, 0, height * 0.3);
-    body.addColorStop(0, "#c2d2df");
-    body.addColorStop(0.28, "#a0b5ca");
-    body.addColorStop(0.6, this.color);
-    body.addColorStop(1, toRgba(this.color, 0));
+    body.addColorStop(0, color(-height, "#c2d2df", 1));
+    body.addColorStop(0.28, color(-height * .636, "#a0b5ca", 1));
+    body.addColorStop(0.6, color(-height * .22, this.color, .85));
+    body.addColorStop(1, color(height * .3, this.color, .12));
     ctx.fillStyle = body;
     ctx.fill();
     ctx.clip();
+    ctx.globalAlpha = inheritedAlpha * strength;
 
     // A broad, cool silver edge and soft internal wisps suggest moonlight
     // without brightening the notes or adding expensive canvas blur filters.
@@ -3761,7 +3740,7 @@ export function createLayers(
     new StarfieldLayer(viewState.worldWidth, viewState.worldHeight, options.stars),
     new SnowfallLayer(viewState.worldWidth, viewState.worldHeight, options.snow, "background"),
     skyMessage,
-    new CloudsLayer(viewState.worldWidth, viewState.worldHeight, options.clouds),
+    new CloudsLayer(viewState.worldWidth, viewState.worldHeight, options.clouds, options.sky),
     hills,
     horizon,
     midForest,

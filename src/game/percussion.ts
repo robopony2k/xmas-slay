@@ -1,4 +1,5 @@
-import { TUNING } from "./types";
+import { DIFFICULTIES, difficultyIds } from "./difficulty";
+const minimumRate = Math.min(...difficultyIds.map(id => DIFFICULTIES[id].minRate));
 import type { DrumSound } from "./rhythm";
 
 /** Provisional mix defaults, to be tuned by listening alongside the playable bells. */
@@ -12,7 +13,7 @@ export const DRUMS: Record<DrumSound, { duration: number; gain: number }> = {
 
 /** Short original procedural one-shots: no downloaded samples or pitched accompaniment. */
 export function percussionBuffer(context: AudioContext, sound: DrumSound): AudioBuffer {
-  const length = Math.ceil(context.sampleRate * (DRUMS[sound].duration / TUNING.minRate + .02));
+  const length = Math.ceil(context.sampleRate * (DRUMS[sound].duration / minimumRate + .02));
   const buffer = context.createBuffer(1, length, context.sampleRate), samples = buffer.getChannelData(0);
   let seed = { tick: 1337, kick: 2897, clap: 4133, crash: 6551, tambourine: 5741 }[sound], previous = 0;
   const metal = (time: number, frequencies: readonly number[]) => frequencies.reduce((sum, frequency, index) =>

@@ -69,7 +69,7 @@ function readSource(xml) {
 }
 
 test('the archived piano source fixtures remain complete and licensed', async () => {
-  const manifest = JSON.parse(await readFile('public/music/catalog.json', 'utf8'));
+  const manifest = JSON.parse(await readFile('sources/archive/music/catalog.json', 'utf8'));
   assert.equal(carols.length, 15);
   assert.equal(new Set(carols.map(song => song.id)).size, 15);
   assert.deepEqual(carols.map(song => song.id), manifest.map(song => song.id));
@@ -79,7 +79,7 @@ test('the archived piano source fixtures remain complete and licensed', async ()
 });
 
 for (const song of carols.filter(song => song.score.license === 'CC0-1.0')) test(`${song.title}: all source notes, ties, pickups, and durations survive import`, async () => {
-  const source = await readFile(`public/music/${song.id}.musicxml`), xml = source.toString('utf8');
+  const source = await readFile(`sources/archive/music/${song.id}.musicxml`), xml = source.toString('utf8');
   assert.equal(createHash('sha256').update(source).digest('hex'), song.score.sha256);
   assert.match(xml, /released under CC0 1\.0/);
   const expected = readSource(xml);

@@ -1,6 +1,7 @@
 import { TUNING, validateLevel, type Delivery, type Judgment, type LevelDefinition, type Note } from "./types";
 import { MelodyMap } from "./melody";
 import { ApproachSpeedHistory, hitPrecision } from "./scoring";
+import { DIFFICULTIES, type DifficultyProfile } from "./difficulty";
 
 const EPSILON = 1e-9;
 type Claim = { note: Note; judgment: Judgment; time: number; error: number; heightError: number | null };
@@ -26,13 +27,15 @@ export class GameSession {
   private readonly closestHeight = new Map<string, number>();
   private readonly approachSpeeds = new Map<string, number>();
   private readonly firstCrossings = new Map<string, number>();
-  private readonly speedHistory = new ApproachSpeedHistory();
+  private readonly speedHistory: ApproachSpeedHistory;
   private precisionTotal = 0;
   private speedTotal = 0;
   private position = 0;
 
-  constructor(readonly level: LevelDefinition, readonly melody = new MelodyMap(level.notes)) {
+  constructor(readonly level: LevelDefinition, readonly melody = new MelodyMap(level.notes),
+    readonly difficulty: DifficultyProfile = DIFFICULTIES.normal) {
     validateLevel(level);
+    this.speedHistory = new ApproachSpeedHistory(difficulty);
   }
 
   get multiplier(): number { return 2 ** this.tier; }
@@ -44,14 +47,14 @@ export class GameSession {
   get speedBonus(): number { return TUNING.speedBonusBase ** ((this.averageApproachSpeed ?? 1) - 1); }
   get finalScore(): number { return Math.round(this.score * this.speedBonus + EPSILON); }
 
-  advance(time: number, height: number, playbackRate = 1, encounterTime = time): Delivery[] {
+  advance(time: number, height: number, playbackRate = this.difficulty.cruiseRate, encounterTime = time): Delivery[] {
     if (this.finished || !Number.isFinite(time) || !Number.isFinite(height) || !Number.isFinite(encounterTime) || !Number.isFinite(playbackRate) || playbackRate <= 0) return [];
     time = Math.max(this.time, Math.min(this.level.duration, time));
     const fromTime = this.time;
     const fromPosition = this.position;
     const position = Math.max(0, encounterTime);
     const fromHeight = this.height;
-    this.speedHistory.record(fromTime, time, Math.max(TUNING.minRate, Math.min(TUNING.maxRate, playbackRate)));
+    this.speedHistory.record(fromTime, time, Math.max(this.difficulty.minRate, Math.min(this.difficulty.maxRate, playbackRate)));
     // Chart position follows the lead's world crossing; source time still owns
     // music, delivery timestamps and the sustained-speed history.
     const fraction = (at: number) => position !== fromPosition
@@ -65,7 +68,7 @@ export class GameSession {
     // Revisit only the swept span (plus the late window), including expired
     // misses when the player turns back. The expiry cursor still owns new misses.
     let low = 0, high = this.level.notes.length;
-    const earliest = Math.min(fromPosition, position) - TUNING.roof - EPSILON;
+    const earliest = Math.min(fromPosition, position) - this.difficulty.roof - EPSILON;
     while (low < high) {
       const middle = (low + high) >>> 1;
       if (this.level.notes[middle].time < earliest) low = middle + 1; else high = middle;
@@ -86,14 +89,14 @@ export class GameSession {
         const crossed = Math.min(fromPosition, position) <= note.time + EPSILON &&
           Math.max(fromPosition, position) >= note.time - EPSILON && position !== fromPosition;
         const error = this.melody.error(note, sample(note.time));
-        if (crossed && error <= TUNING.goodHeight + EPSILON) {
+        if (crossed && error <= this.difficulty.goodHeight + EPSILON) {
           claims.push({ note, judgment: "good", time: note.time,
-            error: Math.max(TUNING.good, sourceAt(note.time) - this.firstCrossings.get(note.id)!), heightError: error });
+            error: Math.max(this.difficulty.good, sourceAt(note.time) - this.firstCrossings.get(note.id)!), heightError: error });
         }
         continue;
       }
       const from = Math.max(fromPosition, note.time);
-      const to = Math.min(position, note.time + TUNING.roof);
+      const to = Math.min(position, note.time + this.difficulty.roof);
       if (from <= to + EPSILON) {
         const nearest = Math.min(...targets.map(target => {
           const a = sample(from) - target, b = sample(to) - target;
@@ -104,21 +107,21 @@ export class GameSession {
       // All notes collect when the lead crosses them, never merely from sharing a lane.
       if (fromPosition <= note.time + EPSILON && position >= note.time - EPSILON) {
         const error = this.melody.error(note, sample(note.time));
-        if (error <= TUNING.goodHeight + EPSILON) {
-          claims.push({ note, judgment: error <= TUNING.perfectHeight + EPSILON ? "perfect" : "good", time: note.time, error: 0, heightError: error });
+        if (error <= this.difficulty.goodHeight + EPSILON) {
+          claims.push({ note, judgment: error <= this.difficulty.perfectHeight + EPSILON ? "perfect" : "good", time: note.time, error: 0, heightError: error });
           continue;
         }
       }
       const lateFrom = Math.max(fromPosition, note.time);
-      const lateTo = Math.min(position, note.time + TUNING.good);
+      const lateTo = Math.min(position, note.time + this.difficulty.good);
       if (lateFrom <= lateTo + EPSILON) {
         const a = sample(lateFrom), b = sample(lateTo);
         let enter: number | null = null;
         for (const target of targets) {
           let candidate: number | null = null;
-          if (Math.abs(a - target) <= TUNING.goodHeight + EPSILON) candidate = lateFrom;
+          if (Math.abs(a - target) <= this.difficulty.goodHeight + EPSILON) candidate = lateFrom;
           else if (a !== b) {
-            const edge = target + (a > target ? TUNING.goodHeight : -TUNING.goodHeight);
+            const edge = target + (a > target ? this.difficulty.goodHeight : -this.difficulty.goodHeight);
             const fraction = (edge - a) / (b - a);
             if (fraction >= -EPSILON && fraction <= 1 + EPSILON) candidate = lateFrom + fraction * (lateTo - lateFrom);
           }
@@ -129,9 +132,9 @@ export class GameSession {
           continue;
         }
       }
-      if (note.time + TUNING.roof + EPSILON < position) {
-        const roof = (this.closestHeight.get(note.id) ?? Infinity) <= TUNING.roofHeight + EPSILON;
-        claims.push({ note, judgment: roof ? "roof" : "miss", time: note.time + TUNING.roof, error: TUNING.roof,
+      if (note.time + this.difficulty.roof + EPSILON < position) {
+        const roof = (this.closestHeight.get(note.id) ?? Infinity) <= this.difficulty.roofHeight + EPSILON;
+        claims.push({ note, judgment: roof ? "roof" : "miss", time: note.time + this.difficulty.roof, error: this.difficulty.roof,
           heightError: this.closestHeight.get(note.id) ?? null });
       }
     }
@@ -148,7 +151,7 @@ export class GameSession {
     this.height = height;
     this.position = position;
     while (this.expiryIndex < this.level.notes.length &&
-      this.level.notes[this.expiryIndex].time + TUNING.roof + EPSILON < position) this.expiryIndex++;
+      this.level.notes[this.expiryIndex].time + this.difficulty.roof + EPSILON < position) this.expiryIndex++;
     this.speedHistory.prune(time);
     return events;
   }
@@ -175,7 +178,7 @@ export class GameSession {
 
   private resolve(note: Delivery["note"], judgment: Judgment, time: number, error: number, heightError: number | null): Delivery {
     const success = judgment === "perfect" || judgment === "good";
-    const precisionFactor = success && heightError !== null ? hitPrecision(heightError, error) : 0;
+    const precisionFactor = success && heightError !== null ? hitPrecision(heightError, error, this.difficulty) : 0;
     const approachSpeed = note ? this.recordApproach(note, time) : this.speedHistory.averageBefore(time);
     const previousMultiplier = this.multiplier;
     const goldBonus = note?.kind === "accent" ? TUNING.goldBonus : 1;
@@ -198,7 +201,7 @@ export class GameSession {
     this.score += points;
     this.highestMultiplier = Math.max(this.highestMultiplier, this.multiplier);
     const multiplierChange = streakMultiplier > previousMultiplier ? "up" : streakMultiplier < previousMultiplier ? "down" : null;
-    const result: Delivery = { note, judgment, time, error, heightError, precisionFactor, approachSpeed, streakMultiplier, multiplierChange, points };
+    const result: Delivery = { difficulty: this.difficulty.id, note, judgment, time, error, heightError, precisionFactor, approachSpeed, streakMultiplier, multiplierChange, points };
     if (note) this.resolved.set(note.id, result);
     return result;
   }

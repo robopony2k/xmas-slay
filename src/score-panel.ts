@@ -1,7 +1,8 @@
+import { DIFFICULTIES, difficultyButtonsMarkup, bindDifficultyButtons, syncDifficultyButtons, type DifficultyId } from "./game/difficulty";
 import config from "./config/leaderboards.json";
 import { PersonalScores, browserStorage } from "./game/personal-scores";
 import { Leaderboards, periodLabels, periods, type CompletedRun, type Period } from "./game/leaderboards";
-import { challengeFor, challengeFromKey, defaultSelection, type Challenge } from "./game/arrangement";
+import { challengeFor, challengeFromKey, defaultSelection, defaultChallenge, type Challenge } from "./game/arrangement";
 import type { Carol } from "./game/levels";
 
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]!));
@@ -10,13 +11,15 @@ export const scoresMarkup = `
     <button id="close-scores" class="quiet-button dialog-close" aria-label="Close scores">×</button>
     <span class="eyebrow">A LITTLE CHRISTMAS COMPETITION</span><h2 id="scores-title">Your Christmas magic</h2>
     <div class="score-tabs" aria-label="Score views"><button id="personal-tab" class="quiet-button" aria-pressed="true">Your scores</button><button id="online-tab" class="quiet-button" aria-pressed="false">Online top 10</button></div>
+    ${difficultyButtonsMarkup("scores", true)}
+    <div id="difficulty-scores" role="tabpanel" aria-labelledby="scores-difficulty-normal">
     <section id="personal-scores"><p id="personal-total" class="personal-total"></p><p id="save-status" class="small-note"></p>
-      <table class="scores-table"><caption class="sr-only">Your best score for each song and instrument setup</caption><thead><tr><th scope="col">Carol / playable parts</th><th scope="col">Personal best</th></tr></thead><tbody id="personal-rows"></tbody></table>
+      <p id="world-personal-best" class="world-personal-best"></p>
+      <table class="scores-table"><caption class="sr-only">Your best Christmas song scores</caption><thead><tr><th scope="col">Carol</th><th scope="col">Personal best</th></tr></thead><tbody id="personal-rows"></tbody></table>
     </section>
     <section id="online-scores" hidden>
       <div class="leaderboard-filters"><label>Carol<select id="leaderboard-song"></select></label><label>Period<select id="leaderboard-period"></select></label></div>
-      <label class="setup-filter">Playable parts<select id="leaderboard-setup" aria-label="Leaderboard instrument setup"></select></label>
-      <p class="small-note">Each instrument setup has separate rankings. Saved setups and your current selection appear here.</p>
+      <p class="small-note">Rankings use each song’s released default instruments.</p>
       <p class="small-note">UTC calendar periods · Weeks begin Monday · One best score per player</p>
       <p id="leaderboard-message" role="status" aria-live="polite"></p>
       <table id="leaderboard-table" class="scores-table" hidden><caption class="sr-only">Top 10 scores for the selected carol and period</caption><thead><tr><th scope="col">Rank</th><th scope="col">Flyer</th><th scope="col">Score</th></tr></thead><tbody id="leaderboard-rows"></tbody></table>
@@ -27,6 +30,7 @@ export const scoresMarkup = `
       </div>
       <p class="small-note">Community scores are submitted by players and are not verified.</p>
     </section>
+    </div>
   </dialog>`;
 
 export class ScorePanel {
@@ -34,12 +38,15 @@ export class ScorePanel {
   private readonly online = new Leaderboards(config);
   private run: CompletedRun | null = null;
   private selectedId: string;
+  private difficulty: DifficultyId = "normal";
   private query = 0;
   private submitting = false;
   private readonly challenges = new Map<string, Challenge>();
   private $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-  constructor(private readonly songs: readonly Carol[], private readonly onOpen: () => void) {
+  constructor(private readonly songs: readonly Carol[], private readonly onOpen: () => void,
+    private readonly developer = false,
+    private readonly worldBest: (difficulty: DifficultyId) => { best: number | null; persistent: boolean } = () => ({ best: null, persistent: true })) {
     for (const song of songs) this.challenges.set(song.id, challengeFor(song, defaultSelection(song)));
     this.personal = new PersonalScores([], browserStorage(), key => challengeFromKey(songs, key) !== null);
     this.selectedId = songs[0].id;
@@ -51,16 +58,19 @@ export class ScorePanel {
     this.$("scores-dialog").addEventListener("close", () => { ++this.query; });
     this.$("personal-tab").addEventListener("click", () => this.showTab(false));
     this.$("online-tab").addEventListener("click", () => this.showTab(true));
-    this.$("leaderboard-song").addEventListener("change", () => { this.fillSetups(); void this.loadBoard(); });
-    for (const id of ["leaderboard-setup", "leaderboard-period"]) this.$(id).addEventListener("change", () => void this.loadBoard());
+    for (const id of ["leaderboard-song", "leaderboard-period"]) this.$(id).addEventListener("change", () => void this.loadBoard());
+    bindDifficultyButtons("scores", id => {
+      this.difficulty = id; this.renderPersonal();
+      if (!this.$("online-scores").hidden) void this.loadBoard();
+    }, true);
     this.$("refresh-leaderboard").addEventListener("click", () => void this.loadBoard());
     this.$("submit-score").addEventListener("click", () => void this.submit());
   }
 
   open(online = false): void {
     this.onOpen();
+    this.difficulty = this.challenges.get(this.selectedId)!.difficulty;
     this.$<HTMLSelectElement>("leaderboard-song").value = this.selectedId;
-    this.fillSetups();
     if (!this.$<HTMLDialogElement>("scores-dialog").open) this.$<HTMLDialogElement>("scores-dialog").showModal();
     this.showTab(online);
   }
@@ -69,24 +79,38 @@ export class ScorePanel {
     this.selectedId = id;
     if (challenge) this.challenges.set(id, challenge);
     const current = this.challenges.get(id)!;
+    if (!this.$<HTMLDialogElement>("scores-dialog").open) this.difficulty = current.difficulty;
     const best = this.personal.best(current.key);
-    this.$("personal-summary").textContent = `This setup's best: ${best === null ? "—" : best.toLocaleString()} · Total: ${this.personal.total.toLocaleString()}`;
-    this.$("personal-total").textContent = `${this.personal.total.toLocaleString()} combined magic · ${this.personal.completed} instrument setups completed`;
+    const defaults = this.songs.map(song => challengeFor(song, defaultSelection(song), current.difficulty));
+    const total = defaults.reduce((sum, item) => sum + (this.personal.best(item.key) ?? 0), 0);
+    this.$("personal-summary").textContent = `Personal best: ${best === null ? "—" : best.toLocaleString()} · Total: ${total.toLocaleString()}`;
+    this.renderPersonal();
+  }
+
+  private renderPersonal(): void {
+    syncDifficultyButtons("scores", this.difficulty);
+    this.$("difficulty-scores").setAttribute("aria-labelledby", `scores-difficulty-${this.difficulty}`);
+    const defaults = this.songs.map(song => challengeFor(song, defaultSelection(song), this.difficulty));
+    const total = defaults.reduce((sum, item) => sum + (this.personal.best(item.key) ?? 0), 0);
+    const completed = defaults.filter(item => this.personal.best(item.key) !== null).length;
+    this.$("personal-total").textContent = `${DIFFICULTIES[this.difficulty].label} · ${total.toLocaleString()} combined magic · ${completed} songs completed`;
     this.$("save-status").textContent = this.personal.persistent
-      ? "Sum of your best scores across separate instrument setups. Saved in this browser."
+      ? "Your best released-setup scores, separated by difficulty. Saved in this browser."
       : "Browser saving is unavailable. Your scores will last for this visit only.";
-    const rows = new Map([...this.challenges.values()].map(item => [item.key, item]));
-    for (const [key] of this.personal.entries) { const item = challengeFromKey(this.songs, key); if (item) rows.set(key, item); }
-    this.$("personal-rows").innerHTML = [...rows.values()].map(item => `<tr><th scope="row">${escape(this.songs.find(song => song.id === item.songId)!.title)}<small>${escape(item.label)}</small></th><td>${this.personal.best(item.key)?.toLocaleString() ?? "—"}</td></tr>`).join("");
+    const world = this.worldBest(this.difficulty);
+    this.$("world-personal-best").textContent = `Christmas Eve · World Tour · ${DIFFICULTIES[this.difficulty].label}: ${world.best === null ? "No flight completed yet" : world.best.toLocaleString() + " magic"}${world.persistent ? "" : " (this visit only)"}`;
+    const rows = new Map(defaults.map(item => [item.key, item]));
+    if (this.developer) for (const [key] of this.personal.entries) { const item = challengeFromKey(this.songs, key); if (item?.difficulty === this.difficulty) rows.set(key, item); }
+    this.$("personal-rows").innerHTML = [...rows.values()].map(item => `<tr><th scope="row">${escape(this.songs.find(song => song.id === item.songId)!.title)}${this.developer ? `<small>${escape(item.label)}${defaultChallenge(this.songs, item.key) ? "" : " · Developer setup — local score only"}</small>` : ""}</th><td>${this.personal.best(item.key)?.toLocaleString() ?? "—"}</td></tr>`).join("");
   }
 
   complete(levelId: string, score: number): void {
     const challenge = challengeFromKey(this.songs, levelId);
     if (!challenge) throw new Error("This run has no valid instrument setup.");
     const improved = this.personal.record(levelId, score);
-    this.run = { levelId, score, completedAt: Date.now(), submitted: new Set() };
+    this.run = Object.freeze({ levelId, score, completedAt: Date.now(), submitted: new Set<Period>() });
     this.refresh(challenge.songId, challenge);
-    this.$("result-personal").textContent = `${improved ? "New personal best! " : "Personal best: "}${this.personal.best(levelId)!.toLocaleString()} · Combined total: ${this.personal.total.toLocaleString()}${this.personal.persistent ? "" : " (this visit only)"}`;
+    this.$("result-personal").textContent = `${improved ? "New personal best! " : "Personal best: "}${this.personal.best(levelId)!.toLocaleString()}${defaultChallenge(this.songs, levelId) ? "" : " · Developer setup — local score only"}${this.personal.persistent ? "" : " (this visit only)"}`;
     this.$("submit-message").textContent = "";
   }
 
@@ -97,13 +121,14 @@ export class ScorePanel {
     this.$("personal-scores").hidden = online; this.$("online-scores").hidden = !online;
     this.$("personal-tab").setAttribute("aria-pressed", String(!online));
     this.$("online-tab").setAttribute("aria-pressed", String(online));
-    this.$("submit-run").hidden = !this.run || !this.online.configured;
+    this.$("submit-run").hidden = !this.run || !defaultChallenge(this.songs, this.run.levelId) || !this.online.configured;
     if (this.run) {
       const challenge = challengeFromKey(this.songs, this.run.levelId)!;
       this.$("submit-description").textContent = `Share ${this.run.score.toLocaleString()} magic for ${this.songs.find(song => song.id === challenge.songId)!.title} · ${challenge.label}.`;
     }
     this.$<HTMLButtonElement>("submit-score").disabled = this.submitting || this.run?.submitted.size === periods.length;
-    if (online) void this.loadBoard(); else this.refresh();
+    this.renderPersonal();
+    if (online) void this.loadBoard();
   }
 
   private async loadBoard(): Promise<void> {
@@ -115,7 +140,9 @@ export class ScorePanel {
     if (!this.online.configured) {
       this.$("leaderboard-message").textContent = "Online scores aren't connected yet. Your personal bests are available under Your scores."; return;
     }
-    const key = this.$<HTMLSelectElement>("leaderboard-setup").value;
+    const song = this.songs.find(song => song.id === this.$<HTMLSelectElement>("leaderboard-song").value);
+    if (!song) return;
+    const key = challengeFor(song, defaultSelection(song), this.difficulty).key;
     const period = this.$<HTMLSelectElement>("leaderboard-period").value as Period;
     this.$("leaderboard-message").textContent = "Fetching the Christmas champions…";
     try {
@@ -132,24 +159,10 @@ export class ScorePanel {
     }
   }
 
-  private fillSetups(): void {
-    const id = this.$<HTMLSelectElement>("leaderboard-song").value;
-    const song = this.songs.find(song => song.id === id);
-    if (!song) return;
-    const items = new Map<string, Challenge>();
-    const standard = challengeFor(song, defaultSelection(song)), current = this.challenges.get(id)!;
-    items.set(standard.key, standard); items.set(current.key, current);
-    for (const [key] of this.personal.entries) {
-      const item = challengeFromKey(this.songs, key);
-      if (item?.songId === id) items.set(key, item);
-    }
-    this.$("leaderboard-setup").innerHTML = [...items.values()].map(item => `<option value="${escape(item.key)}">${escape(item.label)}</option>`).join("");
-    this.$<HTMLSelectElement>("leaderboard-setup").value = current.key;
-  }
-
   private async submit(): Promise<void> {
     if (!this.run || this.submitting) return;
     const run = this.run;
+    if (!defaultChallenge(this.songs, run.levelId)) return;
     const button = this.$<HTMLButtonElement>("submit-score");
     const name = this.$<HTMLInputElement>("player-name").value.trim();
     this.submitting = true; button.disabled = true;

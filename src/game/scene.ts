@@ -1,4 +1,5 @@
 import { GradientSkyLayer, MoonLayer, StarfieldLayer, CloudsLayer, type SceneOptions } from "../render/layers";
+import { mixSkyColor, nightSkyColor } from "../render/sky";
 import { cottageShape, cottageBase, drawCottage } from "./cottages";
 import { SantaSleighLayer, PLAYER_RUNNER_CLEARANCE } from "../render/layers/santa";
 import { mulberry32 } from "../render/layers/utils";
@@ -9,6 +10,7 @@ import { MelodyMap } from "./melody";
 import { flightLayout, leadPosition } from "./steering";
 import { currentStaves, ledgerLines, staffLines } from "./notation";
 import { driftSnow, snowWakeVelocity, type SnowBody, type SnowWake } from "./snow-wake";
+import { SpiritCheer } from "./spirit";
 import type { Scenery } from "./campaign";
 import { drawLandmarks } from "./landmarks";
 import { departureOpacity, drawNorthPole } from "./departure";
@@ -44,6 +46,7 @@ export class GameScene {
   private santaY = 0;
   private velocityY = 0;
   private previousTime = 0;
+  private playbackRate = 1;
   private noteFlakes: NoteFlake[] = [];
   private region: Scenery | null = null;
   private landmarkTransition: { start: number; from: Scenery | null } | null = null;
@@ -52,6 +55,8 @@ export class GameScene {
   private travelLeg: JourneyLeg | null = null;
   private travelOrigin = { x: .23, y: .5 };
   private tinySanta!: SantaSleighLayer;
+  private readonly spiritCheer = new SpiritCheer();
+  private spiritLowDetail = false;
 
   /** Explicit source-time border and outgoing region also make seeks reproducible. */
   setRegion(region: Scenery | null, transition?: { start: number; from: Scenery | null }): void {
@@ -90,6 +95,8 @@ export class GameScene {
     this.clouds = new CloudsLayer(width, height, { ...this.options.clouds, seed: this.level.seed + 51 });
     if (this.santa) this.santa.resize(width, height);
     else this.santa = new SantaSleighLayer(width, height, { sparkleRate: 0 });
+    this.spiritLowDetail = width * height < 600_000 || (typeof navigator !== "undefined" && navigator.hardwareConcurrency <= 4);
+    this.santa.prepareSpiritEffects(this.spiritLowDetail);
     if (this.tinySanta) this.tinySanta.resize(width, height);
     else this.tinySanta = new SantaSleighLayer(width, height, { sparkleRate: 0 });
     const random = mulberry32(this.level.seed + 24);
@@ -103,6 +110,8 @@ export class GameScene {
   reset(): void {
     this.gifts = []; this.bursts = []; this.scroll = 0; this.previousTime = 0;
     this.elapsed = 0; this.noteFlakes = [];
+    this.playbackRate = 1;
+    this.spiritCheer.reset(); this.santa.resetSpirit();
     this.landmarkTransition = null;
     this.travelLeg = null;
     this.santa.resetPlayerPath();
@@ -112,15 +121,21 @@ export class GameScene {
     this.updateSanta(0, 1);
   }
 
-  update(dt: number, songTime: number, rate: number, active: boolean): void {
+  update(dt: number, songTime: number, rate: number, active: boolean, multiplier = 1, reducedMotion = false, tierProgress = 0): void {
     const step = active ? dt : 0;
+    this.playbackRate = rate;
     const previousBodies = this.santa.getPlayerSnowBodies();
+    const previousSpiritSource = this.santa.getPlayerSpiritSource();
     this.elapsed += step;
     const distance = (routePosition(songTime) - routePosition(this.previousTime)) * this.units;
     this.previousTime = songTime;
     this.scroll = routePosition(songTime) * this.units;
     this.velocityY = this.flight.velocity * this.h;
     this.updateSanta(step, rate);
+    this.santa.setSpiritMultiplier(multiplier, reducedMotion, tierProgress, step);
+    this.spiritCheer.update(step, distance, this.santa.getPlayerSpiritSource(), previousSpiritSource,
+      multiplier, this.w, this.h, !this.travelLeg && this.flight.phase === "airborne", this.spiritLowDetail || reducedMotion,
+      this.santa.spiritCharge);
     this.stars.update(step);
     this.clouds.update(step);
     this.updateSnow(step, distance, previousBodies);
@@ -213,6 +228,7 @@ export class GameScene {
     const leg = journeyAt(this.level.journey, this.previousTime)
       ?? this.level.journey?.legs.find(candidate => candidate.kind === "return" && this.previousTime >= candidate.end) ?? null;
     if (leg !== this.travelLeg) {
+      this.spiritCheer.reset();
       if (leg) this.travelOrigin = { x: this.santaX / this.w, y: this.santaY / this.h };
       else if (this.travelLeg) {
         this.flight.phase = "airborne"; this.flight.groundBlend = 0;
@@ -276,20 +292,20 @@ export class GameScene {
     const camera = { x: 0, y: 0 };
     if (this.region) {
       const sky = ctx.createLinearGradient(0, 0, 0, this.h);
-      sky.addColorStop(0, this.region.sky); sky.addColorStop(1, this.region.horizon);
+      sky.addColorStop(0, nightSkyColor(this.region.sky)); sky.addColorStop(1, nightSkyColor(this.region.horizon));
       ctx.fillStyle = sky; ctx.fillRect(0, 0, this.w, this.h);
     } else this.sky.draw(ctx, camera);
     this.stars.draw(ctx, { x: mod(this.scroll * 0.025, this.w * 0.2), y: 0 });
     this.moon.draw(ctx, camera);
+    this.drawClouds(ctx);
     this.drawLandmarkBackground(ctx, songTime);
-    this.clouds.draw(ctx, { x: this.scroll, y: 0 });
     this.drawLandscape(ctx);
     this.drawVillage(ctx);
     for (const note of this.visibleNotes(songTime)) this.drawHouse(ctx, note, session, songTime);
     // Snow covers the foundations along the same profile used to place them.
     this.drawGround(ctx);
     const departure = this.level.journey ? 0 : departureOpacity(songTime);
-    drawNorthPole(ctx, this.w, this.h, this.scroll, departure);
+    drawNorthPole(ctx, this.w, this.h, this.scroll, departure, true, this.elapsed);
     // Keep celestial details visible over the polar departure sky too.
     if (departure > 0) {
       ctx.save(); ctx.globalAlpha = departure;
@@ -299,6 +315,7 @@ export class GameScene {
     }
     this.drawLaunch(ctx, songTime);
     this.drawFlakes(ctx, false);
+    this.santa.drawPlayerCheer(ctx, this.spiritCheer);
     this.santa.draw(ctx, camera);
     this.drawTiming(ctx, session, songTime, playing);
     this.drawNoteFlakes(ctx);
@@ -312,13 +329,13 @@ export class GameScene {
     const polar = frame.destination ? leg.kind === "return" : leg.kind === "departure";
     const camera = { x: 0, y: 0 };
     const sky = ctx.createLinearGradient(0, 0, 0, this.h);
-    sky.addColorStop(0, polar ? "#071725" : this.region?.sky ?? "#040a17");
-    if (polar) sky.addColorStop(.65, "#224656");
-    sky.addColorStop(1, polar ? "#8ca8b0" : this.region?.horizon ?? "#0a233b");
+    sky.addColorStop(0, nightSkyColor(polar ? "#071725" : this.region?.sky ?? "#040a17"));
+    if (polar) sky.addColorStop(.65, nightSkyColor("#224656"));
+    sky.addColorStop(1, nightSkyColor(polar ? "#8ca8b0" : this.region?.horizon ?? "#0a233b"));
     ctx.fillStyle = sky; ctx.fillRect(0, 0, this.w, this.h);
     ctx.save(); ctx.globalAlpha = frame.camera;
     const upperSky = ctx.createLinearGradient(0, 0, 0, this.h);
-    upperSky.addColorStop(0, "#040b19"); upperSky.addColorStop(1, "#17384e");
+    upperSky.addColorStop(0, nightSkyColor("#040b19")); upperSky.addColorStop(1, nightSkyColor("#17384e"));
     ctx.fillStyle = upperSky; ctx.fillRect(0, 0, this.w, this.h); ctx.restore();
     this.stars.draw(ctx, { x: mod(this.scroll * .025, this.w * .2), y: -frame.camera * this.h * .08 });
     const radius = Math.min(38, this.h * .05, this.w * .075);
@@ -329,11 +346,11 @@ export class GameScene {
     ctx.save(); ctx.translate(0, offset);
     if (polar) {
       const polarScroll = leg.kind === "departure" ? Math.min(this.scroll, routePosition(4.4) * this.units) : 0;
-      drawNorthPole(ctx, this.w, this.h, polarScroll, 1, false);
+      drawNorthPole(ctx, this.w, this.h, polarScroll, 1, false, this.elapsed);
       if (frame.launch) this.drawLaunch(ctx, frame.local);
     } else {
+      this.drawClouds(ctx);
       this.drawLandmarkBackground(ctx, time);
-      this.clouds.draw(ctx, { x: this.scroll, y: 0 });
       this.drawLandscape(ctx); this.drawVillage(ctx);
       for (const note of this.visibleNotes(time)) this.drawHouse(ctx, note, session, time);
       this.drawGround(ctx);
@@ -383,7 +400,7 @@ export class GameScene {
       const shape = cottageShape(this.level.seed + i * 71, this.houseScale * 0.46, this.region?.houses);
       const ground = cottageBase(worldX, shape, (x) => this.villageGroundY(x));
       ctx.save(); ctx.translate(worldX - offset, ground);
-      drawCottage(ctx, shape, i, false, false, true, this.region?.snow); ctx.restore();
+      drawCottage(ctx, shape, i, false, false, true, this.region?.snow, this.elapsed); ctx.restore();
     }
     ctx.fillStyle = this.region?.ground ?? "#2c4858"; ctx.beginPath(); ctx.moveTo(0, this.h);
     for (let x = 0; x <= this.w + 4; x += 4) ctx.lineTo(x, this.villageGroundY(x + offset));
@@ -395,11 +412,11 @@ export class GameScene {
     if (b.x < -120 || b.x > this.w + 120) return;
     const result = session.resolved.get(note.id);
     const delivered = result && this.isSuccess(result) && time >= Math.max(result.time + 0.2, note.time + TUNING.flightTime);
-    const next = session.level.notes.find((n) => !session.resolved.has(n.id) && n.time + TUNING.roof >= this.encounterTime(time));
+    const next = session.level.notes.find((n) => !session.resolved.has(n.id) && n.time + session.difficulty.roof >= this.encounterTime(time));
     const active = next?.id === note.id;
     ctx.save();
     ctx.save(); ctx.translate(b.x, b.ground);
-    drawCottage(ctx, b, b.index, !!delivered, active, false, b.snow); ctx.restore();
+    drawCottage(ctx, b, b.index, !!delivered, active, false, b.snow, this.elapsed); ctx.restore();
     if (active && !result) {
       const pulse = Math.max(0, 1 - Math.abs(note.time - this.encounterTime(time)) / 0.5);
       ctx.strokeStyle = `rgba(244,214,155,${0.3 + pulse * 0.6})`; ctx.lineWidth = 1.5;
@@ -410,6 +427,14 @@ export class GameScene {
       ctx.fillText("✓", b.x, b.y - 13);
     }
     ctx.restore();
+  }
+
+  private drawClouds(ctx: CanvasRenderingContext2D): void {
+    const region = this.region;
+    const top = region ? nightSkyColor(region.sky) : "";
+    const bottom = region ? nightSkyColor(region.horizon) : "";
+    this.clouds.draw(ctx, { x: this.scroll, y: 0 }, y =>
+      region ? mixSkyColor(top, bottom, y) : this.sky.colorAt(y));
   }
 
   private drawLandmarkBackground(ctx: CanvasRenderingContext2D, songTime: number): void {
@@ -467,6 +492,33 @@ export class GameScene {
     ctx.lineTo(this.w, this.h); ctx.closePath(); ctx.fill();
   }
 
+  /** Preview the nearest unseen group using real seconds until its first pixels enter. */
+  private upcomingNote(session: GameSession, time: number) {
+    const edge = this.w + 14;
+    const note = this.level.notes.find(n => !session.resolved.has(n.id) && this.noteX(n, time) > edge);
+    if (!note) return null;
+    const entryTime = routeTime(routePosition(note.time) - (edge - flightLayout(this.w).cruise) / this.units);
+    const seconds = (entryTime - time) / this.playbackRate;
+    if (seconds >= session.difficulty.notePreviewSeconds) return null;
+    const approach = clamp(1 - seconds / session.difficulty.notePreviewSeconds, 0, 1);
+    // Reveal only a broad altitude band for the lead pitch, never precise chord targets.
+    const height = (Math.floor(this.flight.melody.height(note) / .08) + .5) * .08;
+    return { note, height, seconds,
+      brightness: approach * approach * approach * session.difficulty.notePreviewOpacity };
+  }
+
+  private drawUpcomingNote(ctx: CanvasRenderingContext2D, session: GameSession, time: number): void {
+    const preview = this.upcomingNote(session, time);
+    if (!preview) return;
+    const { height, brightness } = preview;
+    ctx.save(); ctx.globalAlpha = brightness;
+    ctx.translate(this.w, height * this.h); ctx.scale(22, Math.max(18, this.h * .045));
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    glow.addColorStop(0, "#b6c8c2"); glow.addColorStop(1, "#b6c8c200");
+    ctx.fillStyle = glow; ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+
   private drawTiming(ctx: CanvasRenderingContext2D, session: GameSession, time: number, playing: boolean): void {
     if (!playing) return;
     const melody = this.flight.melody;
@@ -512,7 +564,7 @@ export class GameScene {
       if (x > this.w + 30) continue;
       const accent = note.kind === "accent";
       const result = session.resolved.get(note.id);
-      const pulse = (!result || result.judgment === "miss") && Math.abs(note.time - this.encounterTime(time)) <= TUNING.good;
+      const pulse = (!result || result.judgment === "miss") && Math.abs(note.time - this.encounterTime(time)) <= session.difficulty.good;
       const heights = melody.heights(note).map(height => height * this.h);
       if (heights.length > 1) {
         ctx.save(); ctx.strokeStyle = accent ? "#f6cd8577" : "#cbdcca77"; ctx.lineWidth = 2;
@@ -562,10 +614,11 @@ export class GameScene {
     }
     const receiverY = this.flight.height * this.h;
     ctx.strokeStyle = "#f5dbab99"; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.ellipse(this.receiverX, receiverY, 16, this.h * TUNING.goodHeight, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(this.receiverX, receiverY, 16, this.h * session.difficulty.goodHeight, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = "#f5dbab33";
-    ctx.beginPath(); ctx.ellipse(this.receiverX, receiverY, 10, this.h * TUNING.perfectHeight, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(this.receiverX, receiverY, 10, this.h * session.difficulty.perfectHeight, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
+    this.drawUpcomingNote(ctx, session, time);
   }
 
   private noteFlakePosition(flake: NoteFlake, scroll = this.scroll, age = flake.age): { x: number; y: number } {
