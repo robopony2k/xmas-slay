@@ -456,7 +456,8 @@ export class StarfieldLayer extends BaseLayer {
     const offset = this.parallaxOffset(camera);
 
     ctx.save();
-    ctx.translate(-offset.x, -offset.y);
+    ctx.translate(0, -offset.y);
+    const scroll = (offset.x % this.width + this.width) % this.width;
     ctx.fillStyle = "white";
 
     for (const star of this.stars) {
@@ -472,8 +473,15 @@ export class StarfieldLayer extends BaseLayer {
 
       const alpha = (0.5 + 0.5 * Math.sin(star.phase)) * corridorFade;
       ctx.globalAlpha = alpha;
+      // Recycle individual stars at the edge so the whole field never jumps.
+      const x = (star.x - scroll + this.width) % this.width;
       ctx.beginPath();
-      ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+      ctx.arc(x, star.y, star.radius, 0, Math.PI * 2);
+      if (x < star.radius || x > this.width - star.radius) {
+        const wrappedX = x < star.radius ? x + this.width : x - this.width;
+        ctx.moveTo(wrappedX + star.radius, star.y);
+        ctx.arc(wrappedX, star.y, star.radius, 0, Math.PI * 2);
+      }
       ctx.fill();
     }
 

@@ -14,7 +14,7 @@ import { SpiritCheer } from "./spirit";
 import type { Scenery } from "./campaign";
 import { drawLandmarks } from "./landmarks";
 import { departureOpacity, drawNorthPole } from "./departure";
-import { journeyAt, journeyFrame, type JourneyLeg } from "./journey";
+import { easeJourney, journeyAt, journeyFrame, type JourneyLeg } from "./journey";
 import { Vegetation, vegetationFor, vegetationPalettes, drawVegetationTree, TREE_PARALLAX,
   type VegetationTree } from "./vegetation";
 
@@ -254,7 +254,7 @@ export class GameScene {
       const frame = journeyFrame(leg, this.previousTime);
       this.setRegion(frame.destination ? leg.to : leg.from, frame.destination
         ? { start: leg.start + (leg.kind === "departure" ? 3 : 0) + 2.2, from: leg.from } : undefined);
-      if (!frame.launch) { this.updateTravelSanta(leg); return; }
+      if (!frame.launch) { this.updateTravelSanta(leg, frame, rate); return; }
     }
     const launchOffset = this.flight.phase === "airborne" ? 0 : (1 - this.flight.takeoffProgress) * this.w * 0.055;
     const airborne = this.flight.phase === "airborne";
@@ -274,29 +274,35 @@ export class GameScene {
         time: this.flight.phase === "grounded" ? 0 : this.previousTime } : undefined);
   }
 
-  private updateTravelSanta(leg: JourneyLeg): void {
-    const frame = journeyFrame(leg, this.previousTime), scale = this.santaScale;
+  private updateTravelSanta(leg: JourneyLeg, frame: ReturnType<typeof journeyFrame>, rate: number): void {
+    const scale = this.santaScale;
     const cruise = this.cruiseX - 200 * scale;
     const originX = leg.kind === "departure" ? cruise : this.travelOrigin.x * this.w;
     const originY = leg.kind === "departure" ? this.altitudeY(leg.arrivalHeight) : this.travelOrigin.y * this.h;
     let x = originX + frame.climb * this.w * .16;
     let y = originY + (-this.h * .32 - originY) * frame.climb;
     let ground = 0;
+    let velocity = { x: this.units, y: -280 };
     if (frame.destination) {
-      const arrival = leg.kind === "return" ? this.h * .55 : this.altitudeY(leg.arrivalHeight);
-      x = -230 * scale + (cruise + 230 * scale) * frame.entry;
-      y = -this.h * .2 + (arrival + this.h * .2) * frame.entry;
-      if (leg.kind === "return" && frame.t >= 6) {
-        ground = frame.landing;
-        y = this.h * .55 + (this.h * .88 - PLAYER_RUNNER_CLEARANCE * scale - this.h * .55) * ground;
-        x = cruise + Math.sin(frame.landing * Math.PI / 2) * this.w * .055;
+      const startX = -230 * scale, startY = -this.h * .2;
+      if (leg.kind === "return") {
+        // A single glide that flattens out as the team approaches the snow.
+        const remaining = 1 - frame.landing;
+        const dx = cruise + this.w * .055 - startX;
+        const dy = this.h * leg.arrivalHeight - PLAYER_RUNNER_CLEARANCE * scale - startY;
+        x = startX + dx * (1 - remaining ** 2);
+        y = startY + dy * (1 - remaining ** 3);
+        ground = easeJourney((frame.landing - .7) / .3);
+        const speed = rate / frame.approachDuration;
+        velocity = { x: 2 * dx * remaining * speed, y: 3 * dy * remaining ** 2 * speed };
+      } else {
+        x = startX + (cruise - startX) * frame.entry;
+        y = startY + (this.altitudeY(leg.arrivalHeight) - startY) * frame.entry;
+        velocity.y = 120;
       }
     }
     this.santaX = x; this.santaY = y;
-    const landing = leg.kind === "return" && frame.t >= 6
-      ? { groundY: this.h * .88, targetY: this.h * .55, time: 3 * (1 - frame.landing) } : undefined;
-    this.santa.setPlayerPose(x, y, scale, { x: this.units, y: frame.destination ? 120 : -280 },
-      this.elapsed, ground, this.previousTime, 0, landing);
+    this.santa.setPlayerPose(x, y, scale, velocity, this.elapsed, ground, this.previousTime);
     if (frame.flyby !== null) {
       const tinyScale = clamp(Math.min(this.w / 1280, this.h / 720) * .17, .12, .22);
       // The entire team crosses the moon near the middle of the distant shot.
@@ -314,7 +320,8 @@ export class GameScene {
       sky.addColorStop(0, nightSkyColor(this.region.sky)); sky.addColorStop(1, nightSkyColor(this.region.horizon));
       ctx.fillStyle = sky; ctx.fillRect(0, 0, this.w, this.h);
     } else this.sky.draw(ctx, camera);
-    this.stars.draw(ctx, { x: mod(this.scroll * 0.025, this.w * 0.2), y: 0 });
+    const starCamera = { x: this.scroll * .25, y: 0 };
+    this.stars.draw(ctx, starCamera);
     this.moon.draw(ctx, camera);
     this.drawClouds(ctx);
     this.drawLandmarkBackground(ctx, songTime);
@@ -329,7 +336,7 @@ export class GameScene {
     // Keep celestial details visible over the polar departure sky too.
     if (departure > 0) {
       ctx.save(); ctx.globalAlpha = departure;
-      this.stars.draw(ctx, { x: mod(this.scroll * 0.025, this.w * .2), y: 0 });
+      this.stars.draw(ctx, starCamera);
       this.moon.draw(ctx, camera);
       ctx.restore();
     }
@@ -356,27 +363,35 @@ export class GameScene {
     const polar = frame.destination ? leg.kind === "return" : leg.kind === "departure";
     const camera = { x: 0, y: 0 };
     const sky = ctx.createLinearGradient(0, 0, 0, this.h);
-    sky.addColorStop(0, nightSkyColor(polar ? "#071725" : this.region?.sky ?? "#040a17"));
-    if (polar) sky.addColorStop(.65, nightSkyColor("#224656"));
-    sky.addColorStop(1, nightSkyColor(polar ? "#8ca8b0" : this.region?.horizon ?? "#0a233b"));
+    const upperTop = nightSkyColor("#040b19"), upperBottom = nightSkyColor("#17384e");
+    const top = mixSkyColor(nightSkyColor(polar ? "#071725" : this.region?.sky ?? "#040a17"), upperTop, frame.camera);
+    const bottom = mixSkyColor(nightSkyColor(polar ? "#8ca8b0" : this.region?.horizon ?? "#0a233b"), upperBottom, frame.camera);
+    const middle = polar ? mixSkyColor(nightSkyColor("#224656"), mixSkyColor(upperTop, upperBottom, .65), frame.camera)
+      : mixSkyColor(top, bottom, .65);
+    sky.addColorStop(0, top); sky.addColorStop(.65, middle); sky.addColorStop(1, bottom);
     ctx.fillStyle = sky; ctx.fillRect(0, 0, this.w, this.h);
-    ctx.save(); ctx.globalAlpha = frame.camera;
-    const upperSky = ctx.createLinearGradient(0, 0, 0, this.h);
-    upperSky.addColorStop(0, nightSkyColor("#040b19")); upperSky.addColorStop(1, nightSkyColor("#17384e"));
-    ctx.fillStyle = upperSky; ctx.fillRect(0, 0, this.w, this.h); ctx.restore();
-    this.stars.draw(ctx, { x: mod(this.scroll * .025, this.w * .2), y: -frame.camera * this.h * .08 });
+    this.stars.draw(ctx, { x: this.scroll * .25, y: -offset });
     const radius = Math.min(38, this.h * .05, this.w * .075);
     const zoom = 1 + frame.camera * (Math.min(92, this.w * .16, this.h * .13) / radius - 1);
     const moonX = this.w * (.14 + .38 * frame.camera), moonY = this.h * (.14 + .22 * frame.camera);
     ctx.save(); ctx.translate(moonX - this.w * .14 * zoom, moonY - this.h * .14 * zoom); ctx.scale(zoom, zoom);
     this.moon.draw(ctx, camera); ctx.restore();
+    // High clouds keep their place across the regional cut and lag behind the ground pan.
+    const cloudOffset = offset * .32;
+    ctx.save(); ctx.translate(0, cloudOffset);
+    ctx.globalAlpha = (1 - frame.camera * .72) * (polar ? .55 + frame.camera * .45 : 1);
+    this.clouds.draw(ctx, { x: this.scroll, y: 0 }, y => {
+      const fraction = y + cloudOffset / this.h;
+      return fraction <= .65 ? mixSkyColor(top, middle, fraction / .65)
+        : mixSkyColor(middle, bottom, (fraction - .65) / .35);
+    });
+    ctx.restore();
     ctx.save(); ctx.translate(0, offset);
     if (polar) {
       const polarScroll = leg.kind === "departure" ? Math.min(this.scroll, routePosition(4.4) * this.units) : 0;
       drawNorthPole(ctx, this.w, this.h, polarScroll, 1, false, this.elapsed);
       if (frame.launch) this.drawLaunch(ctx, frame.local);
     } else {
-      this.drawClouds(ctx);
       this.drawLandmarkBackground(ctx, time);
       this.drawLandscape(ctx); this.drawVillage(ctx);
       const nextTarget = this.nextTarget(session, time);

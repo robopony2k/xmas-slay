@@ -353,7 +353,8 @@ export class SantaSleighLayer extends BaseLayer {
     this.spiritReceiverX = x + 200 * scale;
     const previousTime = this.time;
     if (time < previousTime || animationTime < this.animationTime || groundBlend === 1) this.resetPlayerThrow();
-    const reset = this.presentationReset || !this.playerMode || time < previousTime || this.pose?.scale !== scale;
+    const seek = animationTime !== this.animationTime && time === previousTime;
+    const reset = this.presentationReset || !this.playerMode || time < previousTime || seek || this.pose?.scale !== scale;
     if (reset) { this.playerTrail = []; this.pitchSpeed = 0; }
     this.time = time;
     this.animationTime = animationTime;
@@ -377,7 +378,8 @@ export class SantaSleighLayer extends BaseLayer {
       // The lead stays authoritative. Each following animal, then the sleigh,
       // follows an older point on its path instead of sharing one rigid pose.
       const delay = i < 6 ? Math.floor(i / 2) * .08 : i === 6 ? .208 : .26;
-      const guide = groundBlend === 1 ? { x, y } : this.playerGuideAt(time - delay);
+      // As the team settles onto the snow, bring the lagging runners up to the contact point.
+      const guide = groundBlend === 1 ? { x, y } : this.playerGuideAt(time - delay * (launch ? 1 : 1 - groundBlend));
       let px = guide.x + p.x * scale;
       let py = guide.y + p.y * scale;
       if (launch) {
@@ -391,7 +393,7 @@ export class SantaSleighLayer extends BaseLayer {
         const lift = this.playerDeerLift[i];
         py = this.chain[i - 1].y + (-8 * lift + PLAYER_HOOF_Y * .1 * (1 - lift)) * scale;
       }
-      else if (i > 0 && groundBlend === 0 && !launch) {
+      else if (i > 0 && groundBlend < 1 && !launch) {
         const previousIndex = i <= 6 ? i - 2 : i - 1;
         const previous = this.chain[previousIndex];
         const rest = (points[previousIndex].x - p.x) * scale;

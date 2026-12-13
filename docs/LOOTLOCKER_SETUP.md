@@ -50,6 +50,10 @@ Empty ranked boards can return `items: null` with `pagination.total: 0`.
 Setup and gameplay use the same parser to treat this confirmed response as an
 empty ranking, while retaining errors for invalid or inconsistent responses.
 
+Browser requests bind native `fetch` to the global Window. An unbound function
+stored on the leaderboard client throws `Illegal invocation` before any request
+is sent, even though the same code can pass Node-only network tests.
+
 For an offline preview without credentials or API calls:
 
 ```powershell

@@ -7,6 +7,7 @@ import { MelodyMap } from "./melody";
 export const DEPARTURE_DURATION = 9;
 export const TRAVEL_DURATION = 6;
 export const RETURN_DURATION = 8;
+const APPROACH_START = 4.5;
 export type JourneyLeg = { kind: "departure" | "border" | "return"; start: number; end: number;
   from: Scenery | null; to: Scenery | null; arrivalHeight: number; label: string };
 export type Journey = { legs: readonly JourneyLeg[] };
@@ -69,8 +70,9 @@ export function journeyFrame(leg: JourneyLeg, time: number) {
   const local = Math.max(0, time - leg.start), run = leg.kind === "departure" ? 3 : 0;
   const t = local - run;
   const up = easeJourney((t - .6) / 1.6), down = easeJourney((t - 3.6) / 1.2);
+  const approachDuration = leg.end - leg.start - run - APPROACH_START;
   return { local, run, t, launch: t < 0, destination: t >= 2.2,
-    camera: up * (1 - down), climb: easeJourney(t / 1.4), entry: easeJourney((t - 4.5) / 1.5),
+    camera: up * (1 - down), climb: easeJourney(t / 1.4), entry: easeJourney((t - APPROACH_START) / 1.5),
     flyby: t >= 2.2 && t < 3.6 ? (t - 2.2) / 1.4 : null,
-    landing: leg.kind === "return" ? easeJourney((t - 6) / 2) : 0 };
+    approachDuration, landing: leg.kind === "return" ? clamp((t - APPROACH_START) / approachDuration) : 0 };
 }

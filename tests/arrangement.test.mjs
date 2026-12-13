@@ -118,6 +118,31 @@ test('leaderboard reads and submissions use only the completed setup on all five
   assert.equal(calls.slice(before).filter(call=>call.url.endsWith('/submit')).length,0,'retry cannot resubmit completed boards');
 });
 
+test('native browser fetch retains the Window receiver through login, reading, naming and submission', async t => {
+  const config = { gameKey: 'test', gameVersion: '1', developmentMode: true, boardPrefix: 'test' };
+  const calls = [];
+  // Node fetch and arrow-function mocks tolerate an arbitrary receiver; Chrome
+  // does not. Reproduce the actual exception captured in the published game.
+  t.mock.method(globalThis, 'fetch', async function (url, options) {
+    if (this !== globalThis) throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+    calls.push({ url, options });
+    const body = url.includes('/session/') ? { session_token: 'token', player_identifier: 'guest' }
+      : url.includes('/list?') ? { items: null, pagination: { total: 0 } }
+      : url.endsWith('/player/name') ? { name: 'Flyer' } : { rank: 1, score: 12345 };
+    return new Response(JSON.stringify(body), { status: 200 });
+  });
+  const now = Date.UTC(2026, 11, 13, 3);
+  const online = new Leaderboards(config, undefined, storage(), () => now);
+  const challenge = challengeFor(carols[0], defaultSelection(carols[0]));
+  const run = Object.freeze({ levelId: challenge.key, score: 12345, completedAt: now, submitted: new Set() });
+  assert.deepEqual(await online.top(challenge.key, 'all-time'), []);
+  assert.deepEqual(await online.submit(run, 'Flyer'), { failed: 0, expired: 0 });
+  assert.equal(run.submitted.size, 5);
+  assert.equal(calls.filter(call => call.url.endsWith('/submit')).length, 5);
+  assert.equal(calls.find(call => call.url.endsWith('/player/name')).options.method, 'PATCH');
+  assert.equal(calls.length, 8, 'one login, one read, one name save and five score writes');
+});
+
 test('all released board keys are valid and distinct without changing local challenge identities', () => {
   const config = { boardPrefix: 'xmas-slay-v1' }, keys = new Set();
   for (const song of carols) for (const difficulty of difficultyIds) {

@@ -39,6 +39,10 @@ export class Leaderboards {
   private readonly identityKey: string;
   constructor(readonly config: LeaderboardConfig, private readonly request: typeof fetch = fetch,
     private readonly storage = browserStorage(), private readonly now = Date.now) {
+    // Native browser fetch requires the Window receiver. Calling an unbound
+    // copy as this.request otherwise binds it to Leaderboards and throws
+    // "Illegal invocation" before any network request leaves the browser.
+    this.request = request.bind(globalThis);
     this.identityKey = `xmas-slay:guest:${config.gameKey}:${config.developmentMode}`;
     try { this.guestId = storage?.getItem(this.identityKey) ?? null; } catch { /* Session-only identity. */ }
   }
