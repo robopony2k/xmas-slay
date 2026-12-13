@@ -21,8 +21,9 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   leaderboardConfig.gameKey = '';
   t.after(() => { leaderboardConfig.gameKey = previousGameKey; });
   let sceneDraws = 0;
+  let drawnScene;
   const drawScene = GameScene.prototype.draw;
-  t.mock.method(GameScene.prototype, 'draw', function (...args) { sceneDraws++; return drawScene.apply(this, args); });
+  t.mock.method(GameScene.prototype, 'draw', function (...args) { sceneDraws++; drawnScene = this; return drawScene.apply(this, args); });
   installAudio(t);
   let transport, goldHit, session;
   let titleFrame;
@@ -71,8 +72,11 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
     getContext() { return ctx; }
     getBoundingClientRect() {
       if (this === elements.get('scene')) canvasLayoutReads++;
+      if (this === elements.get('flight-field')) {
+        return { top: 74, left: 92, right: innerWidth, bottom: innerHeight - 66 };
+      }
       const height = this === elements.get('hud') ? 180 : innerHeight;
-      return { top: 0, left: 0, width: innerWidth, height, bottom: height };
+      return { top: 0, left: 0, width: innerWidth, height, bottom: height, right: innerWidth };
     }
     captured = new Set();
     setPointerCapture(id) { this.captured.add(id); }
@@ -93,12 +97,28 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   const body = new Element();
   const canvas = new Element(); canvas.tagName = 'CANVAS'; elements.set('scene', canvas);
   let reducedMotion = false;
+  let touchMode = false;
+  const touchPreference = new EventTarget();
+  Object.defineProperty(touchPreference, 'matches', { get: () => touchMode });
   const win = new EventTarget(); win.matches = () => false; win.location = { search: developer ? '?dev=1' : '' };
   const saved = new Map(); win.localStorage = { getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value) };
-  win.matchMedia = query => query === '(orientation: portrait)'
-    ? { get matches() { return innerHeight >= innerWidth; } } : { matches: reducedMotion };
+  win.matchMedia = query => {
+    if (query === '(any-pointer: coarse)') return touchPreference;
+    if (query === '(orientation: portrait)') return { get matches() { return innerHeight >= innerWidth; } };
+    return { matches: reducedMotion };
+  };
   const doc = new EventTarget();
+  let denyFullscreen = false;
+  const documentElement = new Element();
+  documentElement.requestFullscreen = async options => {
+    assert.equal(options.navigationUI, 'hide');
+    if (denyFullscreen) throw new Error('Request denied');
+    doc.fullscreenElement = documentElement;
+    doc.dispatchEvent(new Event('fullscreenchange'));
+  };
   Object.assign(doc, { body, activeElement: body, visibilityState: 'visible', hidden: false,
+    documentElement, fullscreenEnabled: true, fullscreenElement: null,
+    exitFullscreen: async () => { doc.fullscreenElement = null; doc.dispatchEvent(new Event('fullscreenchange')); },
     createElement: () => new Element(),
     getElementById: id => elements.get(id),
     querySelector: selector => selector === '#scene' ? canvas : elements.get('song-progress-fill'),
@@ -350,17 +370,26 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   pointer('pointermove', .6);
   for (let i = 0; i < 90; i++) frame();
   assert.equal(transport.rate, 1, 'the neutral pointer position cruises');
+  touchMode = true;
+  touchPreference.dispatchEvent(new Event('change')); frame();
+  assert.equal(body.dataset.touch, 'true');
   const accent = notes.find(n => n.kind === 'accent');
   const accentHeight = map.height(accent);
   const pad = elements.get('touch-steering');
   pointer('pointerdown', accentHeight, 'touch', 7);
   assert.equal(canvas.hasPointerCapture(7), false, 'touching the notes does not steer');
   const touchY = .72;
-  const hitY = touchY + (accentHeight - .6) * 64 / (.33 * innerHeight);
+  const pixelsPerAltitude = drawnScene.pixelsPerAltitude;
+  const hitY = touchY + (accentHeight - .6) * pixelsPerAltitude / innerHeight;
   pointer('pointerdown', touchY, 'touch', 7, 80, pad);
   assert(pad.hasPointerCapture(7));
+  assert.equal(pad.dataset.used, 'true', 'the first accepted touch dismisses the hint');
   frame();
   assert.equal(transport.rate, 1, 'touching down does not change tempo');
+  pointer('pointermove', touchY - 20 / innerHeight, 'touch', 7, 89, pad);
+  for (let i = 0; i < 8; i++) frame();
+  assert(Math.abs((.6 - drawnScene.flight.height) * pixelsPerAltitude - 20) < 1e-8, 'altitude follows a twenty-pixel drag one for one');
+  assert.equal(transport.rate, 1, 'nine pixels of sideways drift stays in the dead zone');
   pointer('pointermove', hitY, 'touch', 7, 80, pad);
   pointer('pointerdown', .85, 'touch', 8, 98, pad); pointer('pointermove', .85, 'touch', 8, 98, pad);
   for (let i = 0; i < 30; i++) frame();
@@ -384,12 +413,21 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   assert.equal(pad.hasPointerCapture(7), false);
   const delivered = elements.get('deliveries').textContent;
   pointer('pointerdown', .73, 'touch', 9, 80, pad);
-  pointer('pointermove', .73, 'touch', 9, 118, pad);
+  pointer('pointermove', .73, 'touch', 9, 148, pad);
   for (let i = 0; i < 90; i++) frame();
   assert.equal(transport.rate, 2, 'dragging right from touch down speeds up');
-  pointer('pointercancel', .73, 'touch', 9, 118, pad);
+  pointer('pointercancel', .73, 'touch', 9, 148, pad);
   for (let i = 0; i < 90; i++) frame();
   assert.equal(transport.rate, 1, 'cancelling a drag returns to cruise');
+  const releasedAltitude = drawnScene.flight.height;
+  pointer('pointerdown', .73, 'touch', 9, 80, pad);
+  frame(); assert.equal(drawnScene.flight.height, releasedAltitude, 're-gripping preserves altitude');
+  pointer('pointermove', .73, 'touch', 9, 36, pad);
+  for (let i = 0; i < 90; i++) frame();
+  assert.equal(transport.rate, .8, 'a deliberate left drag reaches minimum tempo');
+  globalThis.innerHeight = 700;
+  win.dispatchEvent(new Event('resize')); frame();
+  assert.equal(pad.hasPointerCapture(9), false, 'viewport changes release captured touch');
   pointer('pointerdown', .73, 'touch', 9, 80, pad);
   win.dispatchEvent(new Event('blur'));
   assert.equal(pad.hasPointerCapture(9), false, 'pausing releases a captured touch');
@@ -411,13 +449,25 @@ for (const developer of [false, true]) test(`app ${developer ? 'developer' : 'pl
   win.dispatchEvent(new Event('resize')); frame();
   assert.equal(elements.get('rotate-device').open, false);
   assert.equal(transport.paused, true, 'landscape waits for an explicit resume');
+  await click('pause-audio'); assert.equal(elements.get('audio-panel').hidden, false);
+  assert.equal(transport.paused, true);
+  await click('audio-mute-player');
+  assert.equal(JSON.parse(saved.get(AUDIO_STORAGE_KEY)).player.muted, true);
+  await click('audio-mute-player'); await click('audio-close');
+  assert.equal(document.activeElement, elements.get('pause-audio'));
+  denyFullscreen = true;
+  await click('pause-fullscreen'); assert.match(elements.get('fullscreen-message').textContent, /Couldn't|Couldn’t/);
+  assert.equal(transport.paused, true);
+  denyFullscreen = false;
+  await click('pause-fullscreen'); assert.equal(elements.get('pause-fullscreen').textContent, 'Exit fullscreen');
   await click('resume'); frame();
-  await click('audio-button'); assert.equal(elements.get('audio-panel').hidden, false);
-  assert.equal(transport.paused, false); await click('audio-close');
   assert.equal(elements.get('deliveries').textContent, delivered);
   assert(Math.abs(transport.time - (accent.time + .001)) < 1e-9);
-  win.dispatchEvent(new Event('blur')); frame();
+  await doc.exitFullscreen(); frame();
   assert.equal(body.dataset.state, 'paused'); assert.equal(transport.paused, true);
+  assert.equal(elements.get('pause-reason').textContent, 'Fullscreen ended.');
+  touchMode = false;
+  touchPreference.dispatchEvent(new Event('change')); frame();
   const pausedScore = elements.get('score').textContent;
   key('Space'); frame();
   assert.equal(elements.get('score').textContent, pausedScore, 'paused input cannot score');

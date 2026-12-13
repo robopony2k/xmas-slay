@@ -19,7 +19,9 @@ export class AudioPanel {
     this.$("audio-panel").hidden = true;
     transport.setMix(preferences.load());
     transport.addEventListener("mixchange", () => { preferences.save(transport.mix); this.refresh(); });
-    for (const id of ["audio-button", "menu-sound"]) this.$(id).addEventListener("click", () => this.open ? this.close() : this.show(this.$(id)));
+    for (const id of ["audio-button", "menu-sound", "pause-audio"]) {
+      this.$(id).addEventListener("click", () => this.open ? this.close() : this.show(this.$(id)));
+    }
     this.$("audio-close").addEventListener("click", () => this.close());
     this.$("audio-reset").addEventListener("click", () => transport.setMix(normalizeMix()));
     for (const channel of AUDIO_CHANNELS) {

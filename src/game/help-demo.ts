@@ -3,8 +3,8 @@ import type { Carol } from "./levels";
 import { TUNING } from "./types";
 
 export const helpPages = [
-  { title: "Follow the melody", caption: "Move your mouse or drag the pad in the lower left to fly through notes. Any note in a chord plays the whole chord. Gold notes earn double points.", keys: "W / S or ↑ / ↓ to change lanes" },
-  { title: "Find your pace", caption: "Move right to go faster or left to slow down. Lift your thumb to return to cruise speed. Faster flight boosts your final score.", keys: "← / A slower · D / → faster" },
+  { title: "Follow the melody", caption: "Move your mouse or drag up and down in the left strip to fly through notes. Any note in a chord plays the whole chord. Gold notes earn double points.", keys: "W / S or ↑ / ↓ to change lanes" },
+  { title: "Find your pace", caption: "Drag deliberately right to speed up or left to slow down. Lift your thumb to hold altitude and cruise. Faster flight boosts your final score.", keys: "← / A slower · D / → faster" },
   { title: "Build Christmas Spirit", caption: "Hit notes in a row to raise Spirit: 1× → 2× → 4× → 8×. A mistake breaks the streak and drops one tier.", keys: "" },
   { title: "Come back for a miss", caption: "Fly back through a missed note to collect it while the music continues. Centered hits ring true. Less accurate hits sound off-key.", keys: "" },
 ] as const;

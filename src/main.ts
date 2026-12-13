@@ -8,7 +8,7 @@ import { tallyScore } from "./game/scoring";
 import { flightKey } from "./game/input";
 import { FlightController } from "./game/flight";
 import { MelodyMap } from "./game/melody";
-import { pointerTempo } from "./game/steering";
+import { touchTempo, type FlightViewport } from "./game/steering";
 import { ScorePanel, scoresMarkup } from "./score-panel";
 import { arrangeSong, defaultSelection, InstrumentPreferences, type InstrumentSelection } from "./game/arrangement";
 import { browserStorage, PersonalScores } from "./game/personal-scores";
@@ -44,7 +44,7 @@ function escapeHtml(text: string): string {
 }
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 canvas.tabIndex = 0;
-canvas.setAttribute("aria-label", "Move the mouse or drag the steering pad to fly through notes. W/S or Up/Down change altitude. A/D or Left/Right change speed. Escape pauses.");
+canvas.setAttribute("aria-label", "Move the mouse or drag in the left steering strip to fly through notes. W/S or Up/Down change altitude. A/D or Left/Right change speed. Escape pauses.");
 const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("Your browser couldn't start the winter scene.");
 
@@ -56,14 +56,15 @@ document.body.insertAdjacentHTML("beforeend", `
     <div class="topbar-actions"><button id="scores-button" class="quiet-button">Scores</button><button id="pause" class="quiet-button" aria-label="Pause flight">Ⅱ <span>Pause</span></button></div>
   </header>
   <section id="hud" class="hud" aria-label="Flight score" hidden>
-    <div class="score-block"><span class="eyebrow" id="score-difficulty">Score</span><strong id="score">0</strong><span id="deliveries">0 / ${level.notes.length} delivered</span><span id="speed-bonus"></span></div>
+    <div class="score-block"><span class="eyebrow" id="score-difficulty">Score</span><span class="eyebrow touch-score-label">Score</span><strong id="score">0</strong><span id="deliveries">0 / ${level.notes.length} delivered</span><span id="speed-bonus"></span></div>
     <div class="spirit-block"><div class="spirit-label"><span>✧ XMAS SPIRIT</span><b id="multiplier">1×</b></div>
       <div id="spirit-meter" class="spirit-meter" role="meter" aria-label="Progress to next Xmas Spirit tier" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="spirit-fill"></i></div>
       <span id="combo-copy"></span>
     </div>
+    <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
     <div class="speed-block"><span class="eyebrow">Tempo</span><strong id="speed">1.00<span>×</span></strong></div>
+    <button id="touch-pause" class="quiet-button" aria-label="Pause flight">Ⅱ</button>
   </section>
-  <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
   <section id="overlay" class="overlay">
     <section id="home-card" class="intro-card home-card" aria-labelledby="home-title">
       <h1 id="home-title">Xmas <em>Slay</em></h1>
@@ -83,12 +84,14 @@ document.body.insertAdjacentHTML("beforeend", `
       <p id="personal-summary" class="personal-summary"></p>
       <button id="start" class="primary-button" disabled><span id="start-label">Loading…</span><span aria-hidden="true">↗</span></button>
       <p id="load-message" class="load-message" role="status"></p>
-      <button id="song-back" class="text-button">Back to Menu</button>
+      <div class="setup-actions"><button id="song-back" class="text-button">Back to Menu</button><button id="song-fullscreen" class="text-button fullscreen-button" hidden>Fullscreen</button></div>
     </div>
     ${helpMarkup}
     <div id="pause-card" class="modal-card" hidden>
       <h2 id="pause-title">Paused</h2><p id="pause-reason" role="status"></p>
-      <button id="resume" class="primary-button">Resume</button><button id="restart-paused" class="text-button">Restart</button><button id="choose-song-paused" class="text-button">Change carol</button><button id="home-paused" class="text-button">Main Menu</button>
+      <p id="pause-flight-summary"></p>
+      <button id="resume" class="primary-button">Resume</button>
+      <div class="pause-actions"><button id="pause-audio" class="text-button" aria-controls="audio-panel" aria-expanded="false">Audio</button><button id="pause-fullscreen" class="text-button fullscreen-button" hidden>Fullscreen</button><button id="restart-paused" class="text-button">Restart</button><button id="choose-song-paused" class="text-button">Change carol</button><button id="home-paused" class="text-button">Main Menu</button></div>
     </div>
     <div id="results" class="modal-card results-card" hidden>
       <div class="results-heading">
@@ -102,7 +105,8 @@ document.body.insertAdjacentHTML("beforeend", `
     </div>
   </section>
   ${worldMarkup(world)}
-  <div id="touch-steering" class="touch-steering" aria-hidden="true" hidden>Drag to steer</div>
+  <div id="flight-field" aria-hidden="true" hidden></div>
+  <div id="touch-steering" class="touch-steering" aria-hidden="true" hidden><span id="touch-hint">Drag to steer</span></div>
   <footer id="song-player" class="player">
     <strong id="track-title">Jingle Bells</strong>
     <span id="elapsed" class="time">0:00</span><div class="song-progress" role="progressbar" aria-label="Carol progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="song-progress-fill"></i></div><span id="duration" class="time">${timeLabel(level.duration)}</span>
@@ -110,6 +114,7 @@ document.body.insertAdjacentHTML("beforeend", `
   </footer>
   <nav id="menu-utilities" class="menu-utilities" aria-label="Sound and credits"><button id="menu-sound" class="quiet-button" aria-controls="audio-panel" aria-expanded="false">Sound</button><button id="menu-credits" class="text-button">Credits &amp; Licenses</button></nav>
   ${audioMarkup}
+  <p id="fullscreen-message" class="fullscreen-message" role="status"></p>
   ${scoresMarkup}
   ${developer ? instrumentsMarkup(carols) : ""}
   ${creditsMarkup(carols)}
@@ -126,10 +131,17 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 };
 const setText = (id: string, text: string) => { const el = $(id); if (el.textContent !== text) el.textContent = text; };
 const songProgress = document.querySelector<HTMLElement>(".song-progress")!;
+const gameUI = $("game-ui");
+const flightField = $("flight-field");
 const touchSteering = $("touch-steering");
 const rotateDevice = $<HTMLDialogElement>("rotate-device");
 const portrait = window.matchMedia("(orientation: portrait)");
+const touchLayout = window.matchMedia("(any-pointer: coarse)");
 let portraitBlocked = false;
+let viewportDirty = true;
+let viewportWidth = 0, viewportHeight = 0, viewportLeft = 0, viewportTop = 0;
+let canvasDpr = 0, sizedScene: GameScene | null = null;
+let flightViewport: FlightViewport | undefined;
 const motionPreference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 let hudClearance = 0;
 let hudLayoutDirty = true;
@@ -196,6 +208,7 @@ function setStatus(next: Status): void {
   document.body.dataset.mode = isWorld ? "world" : "carol";
   const inRun = ["playing", "takeoff", "travelling", "starting", "paused"].includes(next);
   $("overlay").hidden = ["playing", "takeoff", "travelling"].includes(next);
+  document.body.dataset.activeFlight = String(running());
   const browsing = ["ready", "loading", "error"].includes(next);
   document.body.dataset.page = browsing ? menuPage : "flight";
   document.body.dataset.developer = String(developer);
@@ -220,9 +233,17 @@ function setStatus(next: Status): void {
   $("results").hidden = next !== "results";
   fitOverlay();
   $("hud").hidden = !inRun;
-  touchSteering.hidden = next !== "playing";
+  touchSteering.hidden = next !== "playing" || !touchLayout.matches;
   $("resume").hidden = next === "starting";
+  $("pause-audio").hidden = next !== "paused";
+  $("pause-flight-summary").hidden = next !== "paused";
   setText("pause-title", next === "starting" ? "Starting flight…" : "Paused");
+  if (next === "paused") {
+    const bonus = session.averageApproachSpeed === null ? "" : ` · Speed bonus ×${session.speedBonus.toFixed(2)}`;
+    setText("pause-flight-summary", `${session.delivered} / ${level.notes.length} delivered${bonus}`);
+  }
+  setText("fullscreen-message", "");
+  refreshFullscreen();
   for (const prefix of ["song", "world"]) syncDifficultyButtons(prefix, difficulty, !["ready", "error"].includes(next));
   $<HTMLSelectElement>("song-select").disabled = !["ready", "error"].includes(next);
   if (developer) $<HTMLButtonElement>("instruments-button").disabled = !["ready", "error"].includes(next);
@@ -259,6 +280,7 @@ async function load(): Promise<void> {
 async function start(restart = false): Promise<void> {
   if (portrait.matches || busy || !["song", "world"].includes(menuPage) || ["loading", "starting"].includes(status)) return;
   if (status === "error") { await load(); return; }
+  if (status === "paused" || touchLayout.matches) audioPanel.close(false);
   busy = true;
   const token = ++runId;
   if (restart || status === "ready" || status === "results") {
@@ -377,6 +399,7 @@ function browse(page: MenuPage): void {
 }
 function home(): void {
   ++runId; transport.reset(); busy = false; scores.clearRun();
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   browse("home");
   if (!["loading", "error"].includes(status)) setStatus("ready");
   $("single-open").focus({ preventScroll: true });
@@ -458,9 +481,41 @@ $("song-select").addEventListener("change", event => void chooseSong((event.targ
 $("choose-song-paused").addEventListener("click", () => void (isWorld ? chooseWorld() : chooseSong(level.id)));
 $("choose-song-results").addEventListener("click", () => void (isWorld ? chooseWorld() : chooseSong(level.id)));
 $("pause").addEventListener("click", () => pause());
+$("touch-pause").addEventListener("click", () => {
+  pause(); $("resume").focus({ preventScroll: true });
+});
 for (const id of ["credits-button", "menu-credits"]) $(id).addEventListener("click", () => credits.show(isWorld ? chapterAt(world, transport.time).song : level, $(id)));
 transport.addEventListener("ended", finish);
 transport.addEventListener("interrupted", () => pause("Audio was interrupted."));
+
+const fullscreenButtons = ["song-fullscreen", "world-fullscreen", "pause-fullscreen"];
+let wasFullscreen = Boolean(document.fullscreenElement);
+function refreshFullscreen(): void {
+  const active = Boolean(document.fullscreenElement);
+  const available = touchLayout.matches && document.fullscreenEnabled &&
+    typeof document.documentElement.requestFullscreen === "function";
+  for (const id of fullscreenButtons) {
+    $(id).hidden = !(active || available) || id === "pause-fullscreen" && status !== "paused";
+    setText(id, active ? "Exit fullscreen" : "Fullscreen");
+  }
+}
+async function toggleFullscreen(): Promise<void> {
+  setText("fullscreen-message", "");
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (document.fullscreenEnabled) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+  } catch {
+    setText("fullscreen-message", "Couldn’t switch fullscreen.");
+  }
+}
+for (const id of fullscreenButtons) $(id).addEventListener("click", () => void toggleFullscreen());
+document.addEventListener("fullscreenchange", () => {
+  const active = Boolean(document.fullscreenElement);
+  if (wasFullscreen && !active && (running() || status === "starting")) pause("Fullscreen ended.");
+  wasFullscreen = active;
+  refreshFullscreen();
+  viewportDirty = true;
+});
 
 const flightKeys = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 window.addEventListener("keydown", (event) => {
@@ -491,17 +546,14 @@ window.addEventListener("keydown", (event) => {
 window.addEventListener("keyup", (event) => keys.delete(flightKey(event)));
 function steerPointer(event: PointerEvent): void {
   if (event.pointerType === "touch") {
-    // Small thumb movements span the flight range. Clamping each altitude
-    // change lets a player reverse immediately at the top or bottom.
-    const altitudePerPixel = (TUNING.flightBottom - TUNING.flightTop) / 64;
+    // Use the drawing scale so one CSS pixel of drag moves the target one pixel.
     pointerHeight = Math.max(TUNING.flightTop, Math.min(TUNING.flightBottom,
-      (pointerHeight ?? flight.height) + (event.clientY - touchLastY) * altitudePerPixel));
+      (pointerHeight ?? flight.height) + (event.clientY - touchLastY) / scene.pixelsPerAltitude));
     touchLastY = event.clientY;
-    pointerHorizontal = Math.max(-1, Math.min(1, (event.clientX - touchStartX) / 38));
+    pointerHorizontal = touchTempo(event.clientX - touchStartX);
   } else {
-    // The fixed canvas already shares the client coordinate space.
-    if (innerHeight > 0) pointerHeight = event.clientY / innerHeight;
-    if (innerWidth > 0) pointerHorizontal = pointerTempo(event.clientX, innerWidth);
+    pointerHeight = scene.altitudeAt(event.clientY - viewportTop);
+    pointerHorizontal = scene.tempoAt(event.clientX - viewportLeft);
   }
   for (const code of flightKeys) keys.delete(code);
 }
@@ -517,6 +569,7 @@ function captureSteering(event: PointerEvent): void {
     touchLastY = event.clientY;
     pointerHeight = flight.height;
     touchSteering.dataset.active = "true";
+    touchSteering.dataset.used = "true";
   }
   steerPointer(event);
 }
@@ -545,7 +598,7 @@ for (const target of [canvas, touchSteering]) {
 }
 canvas.addEventListener("pointerleave", () => { if (steeringPointer === null) pointerHorizontal = null; });
 document.addEventListener("click", (event) => {
-  if ((event.target as HTMLElement).closest("#audio-panel, #audio-button, #volume, #mute")) return;
+  if ((event.target as HTMLElement).closest("#audio-panel, #audio-button, #pause-audio, #volume, #mute")) return;
   if (running() && (event.target as HTMLElement).closest("button")) canvas.focus({ preventScroll: true });
 });
 window.addEventListener("blur", () => pause("Window lost focus."));
@@ -572,21 +625,60 @@ function syncOrientation(): void {
 rotateDevice.addEventListener("cancel", event => event.preventDefault());
 portrait.addEventListener?.("change", syncOrientation);
 
+function syncTouchLayout(): void {
+  document.body.dataset.touch = String(touchLayout.matches);
+  flightField.hidden = !touchLayout.matches;
+  touchSteering.hidden = !touchLayout.matches || status !== "playing";
+  if (touchLayout.matches && running()) audioPanel.close(false);
+  refreshFullscreen();
+  viewportDirty = true;
+}
+touchLayout.addEventListener?.("change", syncTouchLayout);
+
 function resize(): void {
+  viewportDirty = false;
   syncOrientation();
   hudLayoutDirty = true;
   sceneNeedsRedraw = true;
-  if (steeringPointer?.target !== touchSteering) {
-    pointerHeight = null;
-    pointerHorizontal = null;
+  const bounds = gameUI.getBoundingClientRect();
+  const width = Math.max(1, bounds.width || innerWidth);
+  const height = Math.max(1, bounds.height || innerHeight);
+  let nextField: FlightViewport | undefined;
+  if (touchLayout.matches) {
+    const field = flightField.getBoundingClientRect();
+    nextField = { left: field.left - bounds.left, right: field.right - bounds.left,
+      top: field.top - bounds.top, bottom: field.bottom - bounds.top };
   }
+  const changed = width !== viewportWidth || height !== viewportHeight ||
+    nextField?.left !== flightViewport?.left || nextField?.right !== flightViewport?.right ||
+    nextField?.top !== flightViewport?.top || nextField?.bottom !== flightViewport?.bottom;
+  if (changed || bounds.left !== viewportLeft || bounds.top !== viewportTop) {
+    pointerHeight = steeringPointer?.target === touchSteering ? flight.height : null;
+    pointerHorizontal = null;
+    releaseSteering();
+  }
+  viewportLeft = bounds.left; viewportTop = bounds.top;
   const dpr = Math.min(2, devicePixelRatio || 1);
-  canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
-  ctx!.setTransform(dpr, 0, 0, dpr, 0, 0); scene.resize(innerWidth, innerHeight);
+  if (changed || dpr !== canvasDpr) {
+    canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+    ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+    canvasDpr = dpr;
+  }
+  if (changed || sizedScene !== scene) scene.resize(width, height, nextField);
+  sizedScene = scene; flightViewport = nextField;
+  viewportWidth = width; viewportHeight = height;
 }
-window.addEventListener("resize", resize); refreshSong(); resize();
+const invalidateViewport = () => { viewportDirty = true; };
+window.addEventListener("resize", invalidateViewport);
+window.visualViewport?.addEventListener("resize", invalidateViewport);
+if (typeof ResizeObserver !== "undefined") {
+  const viewportObserver = new ResizeObserver(invalidateViewport);
+  viewportObserver.observe(gameUI); viewportObserver.observe(flightField);
+}
+syncTouchLayout(); refreshSong(); resize();
 
 function render(now: number): void {
+  if (viewportDirty) resize();
   const reducedMotion = motionPreference?.matches ?? false;
   const dt = Math.min(Math.max(0, (now - last) / 1000), 0.05); last = now;
   if (portrait.matches) { requestAnimationFrame(render); return; }
@@ -631,8 +723,8 @@ function render(now: number): void {
   handleDeliveries(collected);
   if (drawScene) { scene.draw(ctx!, session, transport.time, active); sceneNeedsRedraw = false; }
   if (active) {
-    if (hudLayoutDirty) { hudClearance = $("hud").getBoundingClientRect().bottom + 12; hudLayoutDirty = false; }
-    songTitle.draw(ctx!, innerWidth, innerHeight, transport.time, reducedMotion, hudClearance);
+    if (hudLayoutDirty) { hudClearance = $("hud").getBoundingClientRect().bottom - viewportTop + 12; hudLayoutDirty = false; }
+    songTitle.draw(ctx!, viewportWidth, viewportHeight, transport.time, reducedMotion, hudClearance);
   }
   setText("score", session.score.toLocaleString());
   setText("deliveries", `${session.delivered} / ${level.notes.length} delivered`);
@@ -653,12 +745,15 @@ function render(now: number): void {
   }
   const speedMarkup = `${transport.rate.toFixed(2)}<span>×</span>`;
   if ($("speed").innerHTML !== speedMarkup) $("speed").innerHTML = speedMarkup;
-  setText("elapsed", timeLabel(transport.time));
+  const elapsed = timeLabel(transport.time);
+  setText("elapsed", elapsed);
   const duration = Number.isFinite(transport.duration) ? transport.duration : level.duration;
-  setText("duration", timeLabel(duration));
+  const durationLabel = timeLabel(duration);
+  setText("duration", durationLabel);
   const progress = Math.min(100, transport.time / duration * 100);
   setWidth($("song-progress-fill"), `${progress}%`);
   setAttribute(songProgress, "aria-valuenow", String(Math.round(progress)));
+  setAttribute(songProgress, "aria-valuetext", `${elapsed} of ${durationLabel}`);
   if (now > feedbackUntil && $("feedback").textContent) $("feedback").textContent = "";
   requestAnimationFrame(render);
 }

@@ -170,3 +170,37 @@ test('receiver halos render the selected Perfect and Good heights at phone and d
     assert(halos.some(args => args[2] === 10 && Math.abs(args[3] - height * profile.perfectHeight) < 1e-8));
   }
 });
+
+test('touch flight aligns noteheads, receiver and judgment windows without changing encounter timing', () => {
+  const near = (actual, expected) => assert(Math.abs(actual - expected) < 1e-8, `${actual} should equal ${expected}`);
+  const profile = DIFFICULTIES.normal;
+  const game = gameFor(profile, 'accent');
+  const scene = new GameScene(game.level, {});
+  const [width, height] = [740, 250];
+  const area = { left: 92, right: 720, top: 74, bottom: 184 };
+  const noteHeight = game.melody.height(game.level.notes[0]);
+  Object.assign(scene.flight, { phase: 'airborne', height: noteHeight, groundBlend: 0, horizontal: -.7 });
+  scene.resize(width, height);
+  const encounter = scene.encounterTime(1);
+  scene.resize(width, height, area);
+  near(scene.encounterTime(1), encounter);
+  near(scene.altitudeAt(area.top), TUNING.flightTop);
+  near(scene.altitudeAt(area.bottom), TUNING.flightBottom);
+  assert(scene.receiverX > area.left);
+  scene.flight.horizontal = 0;
+  scene.update(0, 1, 1, true);
+  const ellipses = [];
+  const context = new Proxy({}, { get(target, key) {
+    if (key in target) return target[key];
+    if (key === 'ellipse') return (...args) => ellipses.push(args);
+    if (key === 'createLinearGradient') return () => ({ addColorStop() {} });
+    return () => {};
+  } });
+  scene.drawTiming(context, game, 1, true);
+  const note = ellipses.find(([, , radius]) => radius === 9);
+  const halo = ellipses.find(([, , radius]) => radius === 16);
+  assert(note && halo);
+  near(note[0], halo[0]); near(note[1], halo[1]);
+  near(scene.altitudeAt(halo[1]), noteHeight);
+  near(halo[3], scene.pixelsPerAltitude * profile.goodHeight);
+});

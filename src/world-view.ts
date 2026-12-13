@@ -38,7 +38,7 @@ export function worldMarkup(world: WorldCampaign): string {
     ${difficultyMarkup("world")}
     <div class="world-inspection"><span id="world-inspect-number" class="eyebrow"></span><h3 id="world-inspect-title"></h3><p id="world-inspect-countries"></p><p id="world-inspect-song"></p></div>
     <div class="world-departure"><div><b id="world-duration">${duration} at cruise</b><span id="world-best"></span></div><button id="world-start" class="primary-button">Begin world flight <span>↗</span></button></div>
-    <button id="world-back" class="text-button">Back to Menu</button><p id="world-load-message" class="load-message" role="status"></p>
+    <div id="world-setup-actions" class="setup-actions"><button id="world-back" class="text-button">Back to Menu</button><button id="world-fullscreen" class="text-button fullscreen-button" hidden>Fullscreen</button></div><p id="world-load-message" class="load-message" role="status"></p>
   </section>
   <aside id="world-transition" class="world-transition" hidden aria-label="Travelling to the next chapter">${mapSvg(world, "travel", false)}<span id="world-arrival" role="status"></span></aside>
   `;

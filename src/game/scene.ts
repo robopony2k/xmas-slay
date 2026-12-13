@@ -7,7 +7,7 @@ import type { GameSession } from "./session";
 import { notePitches, pitchStep, TUNING, type Delivery, type LevelDefinition, type Note } from "./types";
 import { FlightController, routePosition, routeTime } from "./flight";
 import { MelodyMap } from "./melody";
-import { flightLayout, leadPosition } from "./steering";
+import { flightLayout, flightProjection, leadPosition, pointerTempo, type FlightViewport } from "./steering";
 import { currentStaves, ledgerLines, staffLines } from "./notation";
 import { driftSnow, prepareSnowWakes, preparedSnowWakeVelocity, type SnowBody, type SnowWake } from "./snow-wake";
 import { SpiritCheer } from "./spirit";
@@ -31,6 +31,7 @@ const mod = (n: number, m: number) => (n % m + m) % m;
 export class GameScene {
   private w = 1280;
   private h = 720;
+  private projection = flightProjection(this.w, this.h);
   private sky!: GradientSkyLayer;
   private moon!: MoonLayer;
   private stars!: StarfieldLayer;
@@ -78,16 +79,17 @@ export class GameScene {
     level.notes.forEach((note, index) => this.noteIndices.set(note, index));
   }
 
-  resize(width: number, height: number): void {
+  resize(width: number, height: number, viewport?: FlightViewport): void {
     this.houseShapes.clear();
     for (const flake of this.noteFlakes) {
       flake.drift.vx *= width / this.w; flake.drift.vy *= height / this.h;
     }
     this.w = width; this.h = height;
+    this.projection = flightProjection(width, height, viewport);
     // At least 90 px between rapid melody notes on a desktop; mobile scales the world down.
     const minGap = this.level.notes.reduce((min, n, i, all) =>
       i ? Math.min(min, n.time - all[i - 1].time) : min, 0.5);
-    this.units = Math.max(420, 88 / minGap) * Math.min(1, width / 1000);
+    this.units = Math.max(420, 88 / minGap) * Math.min(1, width / 1000) * this.projection.scaleX;
     this.scroll = routePosition(this.previousTime) * this.units;
     this.sky = new GradientSkyLayer(width, height);
     // Keep the moon subdued behind flight and notation, including on narrow screens.
@@ -135,7 +137,6 @@ export class GameScene {
     const distance = (routePosition(songTime) - routePosition(this.previousTime)) * this.units;
     this.previousTime = songTime;
     this.scroll = routePosition(songTime) * this.units;
-    this.velocityY = this.flight.velocity * this.h;
     this.updateSanta(step, rate);
     this.santa.setSpiritMultiplier(multiplier, reducedMotion, tierProgress, step);
     this.spiritCheer.update(step, distance, this.santa.getPlayerSpiritSource(), previousSpiritSource,
@@ -217,18 +218,24 @@ export class GameScene {
   }
 
   get santaScale(): number { return flightLayout(this.w).scale; }
-  get dropLine(): number { return this.w * 0.23; }
+  get pixelsPerAltitude(): number { return this.projection.pixelsPerAltitude; }
+  altitudeAt(y: number): number { return (y - this.projection.offsetY) / this.pixelsPerAltitude; }
+  tempoAt(x: number): number { return pointerTempo((x - this.projection.left) / this.projection.scaleX, this.w); }
+  private altitudeY(height: number): number { return this.projection.offsetY + height * this.pixelsPerAltitude; }
+  private flightX(x: number): number { return this.projection.left + x * this.projection.scaleX; }
+  private get cruiseX(): number { return this.flightX(flightLayout(this.w).cruise); }
+  get dropLine(): number { return this.flightX(this.w * 0.23); }
   get receiverX(): number { return this.santaX + 200 * this.santaScale; }
 
   /** Moving the lead closes the gap to fixed world notes; it never pushes them away. */
   encounterTime(songTime: number): number {
     if (this.flight.phase !== "airborne") return songTime;
-    const offset = leadPosition(this.flight.horizontal, this.w) - flightLayout(this.w).cruise;
+    const offset = this.flightX(leadPosition(this.flight.horizontal, this.w)) - this.cruiseX;
     return routeTime(routePosition(songTime) + offset / this.units);
   }
 
   private noteX(note: Note, time: number): number {
-    return flightLayout(this.w).cruise + (routePosition(note.time) - routePosition(time)) * this.units;
+    return this.cruiseX + (routePosition(note.time) - routePosition(time)) * this.units;
   }
   private updateSanta(_dt: number, rate: number): void {
     const leg = journeyAt(this.level.journey, this.previousTime)
@@ -250,29 +257,35 @@ export class GameScene {
       if (!frame.launch) { this.updateTravelSanta(leg); return; }
     }
     const launchOffset = this.flight.phase === "airborne" ? 0 : (1 - this.flight.takeoffProgress) * this.w * 0.055;
-    this.santaX = leadPosition(this.flight.horizontal, this.w) - 200 * this.santaScale - launchOffset;
-    this.santaY = this.h * this.flight.height - PLAYER_RUNNER_CLEARANCE * this.santaScale * this.flight.groundBlend;
+    const airborne = this.flight.phase === "airborne";
+    const blend = this.flight.groundBlend;
+    const groundY = this.h * .88;
+    const takeoffTarget = airborne ? undefined : this.altitudeY(this.flight.melody.height(this.level.notes[0]));
+    this.santaX = this.flightX(leadPosition(this.flight.horizontal, this.w)) - 200 * this.santaScale - launchOffset;
+    this.santaY = takeoffTarget === undefined ? this.altitudeY(this.flight.height) :
+      (groundY - PLAYER_RUNNER_CLEARANCE * this.santaScale) * blend + takeoffTarget * (1 - blend);
+    this.velocityY = this.flight.velocity * (airborne ? this.pixelsPerAltitude : this.h);
     this.santa?.setPlayerPose(this.santaX, this.santaY, this.santaScale,
       { x: this.units * rate, y: this.velocityY }, this.elapsed, this.flight.groundBlend, this.previousTime,
       this.flight.phase === "takeoff"
         ? (routePosition(this.previousTime) * this.units + this.flight.takeoffProgress * this.w * .055) / this.santaScale : 0,
-      this.flight.phase !== "airborne" ? { groundY: this.h * .88,
-        targetY: this.h * this.flight.melody.height(this.level.notes[0]),
+      takeoffTarget !== undefined ? { groundY,
+        targetY: takeoffTarget,
         time: this.flight.phase === "grounded" ? 0 : this.previousTime } : undefined);
   }
 
   private updateTravelSanta(leg: JourneyLeg): void {
     const frame = journeyFrame(leg, this.previousTime), scale = this.santaScale;
-    const cruise = flightLayout(this.w).cruise - 200 * scale;
+    const cruise = this.cruiseX - 200 * scale;
     const originX = leg.kind === "departure" ? cruise : this.travelOrigin.x * this.w;
-    const originY = leg.kind === "departure" ? this.h * leg.arrivalHeight : this.travelOrigin.y * this.h;
+    const originY = leg.kind === "departure" ? this.altitudeY(leg.arrivalHeight) : this.travelOrigin.y * this.h;
     let x = originX + frame.climb * this.w * .16;
     let y = originY + (-this.h * .32 - originY) * frame.climb;
     let ground = 0;
     if (frame.destination) {
-      const arrival = leg.kind === "return" ? .55 : leg.arrivalHeight;
+      const arrival = leg.kind === "return" ? this.h * .55 : this.altitudeY(leg.arrivalHeight);
       x = -230 * scale + (cruise + 230 * scale) * frame.entry;
-      y = -this.h * .2 + this.h * (arrival + .2) * frame.entry;
+      y = -this.h * .2 + (arrival + this.h * .2) * frame.entry;
       if (leg.kind === "return" && frame.t >= 6) {
         ground = frame.landing;
         y = this.h * .55 + (this.h * .88 - PLAYER_RUNNER_CLEARANCE * scale - this.h * .55) * ground;
@@ -322,12 +335,19 @@ export class GameScene {
     }
     this.drawLaunch(ctx, songTime);
     this.drawFlakes(ctx, false);
+    const inset = this.projection.scaleX < 1;
+    if (inset) {
+      ctx.save(); ctx.beginPath();
+      ctx.rect(this.projection.left, 0, this.projection.right - this.projection.left, this.h);
+      ctx.clip();
+    }
     this.santa.drawPlayerCheer(ctx, this.spiritCheer);
     this.santa.draw(ctx, camera);
     this.drawTiming(ctx, session, songTime, playing);
     this.drawNoteFlakes(ctx);
     for (const gift of this.gifts) this.drawGift(ctx, gift, songTime);
     for (const burst of this.bursts) this.drawBurst(ctx, burst);
+    if (inset) ctx.restore();
     this.drawFlakes(ctx, true);
   }
 
@@ -534,13 +554,13 @@ export class GameScene {
 
   /** Preview the nearest unseen group using real seconds until its first pixels enter. */
   private upcomingNote(session: GameSession, time: number) {
-    const edge = this.w + 14;
+    const edge = this.projection.right + 14;
     const notes = this.level.notes;
-    const start = this.noteBound(time, edge, flightLayout(this.w).cruise, 0, true);
+    const start = this.noteBound(time, edge, this.cruiseX, 0, true);
     let note: Note | undefined;
     for (let i = start; i < notes.length; i++) if (!session.resolved.has(notes[i].id)) { note = notes[i]; break; }
     if (!note) return null;
-    const entryTime = routeTime(routePosition(note.time) - (edge - flightLayout(this.w).cruise) / this.units);
+    const entryTime = routeTime(routePosition(note.time) - (edge - this.cruiseX) / this.units);
     const seconds = (entryTime - time) / this.playbackRate;
     if (seconds >= session.difficulty.notePreviewSeconds) return null;
     const approach = clamp(1 - seconds / session.difficulty.notePreviewSeconds, 0, 1);
@@ -555,7 +575,7 @@ export class GameScene {
     if (!preview) return;
     const { height, brightness } = preview;
     ctx.save(); ctx.globalAlpha = brightness;
-    ctx.translate(this.w, height * this.h); ctx.scale(22, Math.max(18, this.h * .045));
+    ctx.translate(this.projection.right, this.altitudeY(height)); ctx.scale(22, Math.max(18, this.pixelsPerAltitude * .045));
     const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
     glow.addColorStop(0, "#b6c8c2"); glow.addColorStop(1, "#b6c8c200");
     ctx.fillStyle = glow; ctx.fillRect(-1, -1, 2, 2);
@@ -566,49 +586,50 @@ export class GameScene {
     if (!playing) return;
     const melody = this.flight.melody;
     const staves = this.level.fixedNotation ? melody.staves : currentStaves(melody.notationNotes(), time);
+    const { left, right } = this.projection;
     // Notes and cottages use the same world projection, independent of the lead.
     // A failed judgment does not remove its note: it keeps travelling offscreen.
-    const visible = this.notesInView(time, -40, this.w + 40, flightLayout(this.w).cruise).filter((n) => {
+    const visible = this.notesInView(time, left - 40, right + 40, this.cruiseX).filter((n) => {
       const result = session.resolved.get(n.id);
       const x = this.noteX(n, time);
-      return !(result && this.isSuccess(result)) && x >= -40 && x <= this.w + 40;
+      return !(result && this.isSuccess(result)) && x >= left - 40 && x <= right + 40;
     });
     ctx.save();
-    const fade = ctx.createLinearGradient(0, 0, this.w, 0);
+    const fade = ctx.createLinearGradient(left, 0, right, 0);
     fade.addColorStop(0, "#b6ccc500"); fade.addColorStop(0.35, "#b6ccc52a"); fade.addColorStop(1, "#b6ccc510");
     ctx.strokeStyle = fade; ctx.lineWidth = 1;
     for (const staff of staves) {
       for (const step of staffLines(staff)) {
-        const y = melody.heightForStep(step) * this.h;
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(this.w, y); ctx.stroke();
+        const y = this.altitudeY(melody.heightForStep(step));
+        ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
       }
-      const top = melody.heightForStep(staff.top) * this.h;
-      const bottom = melody.heightForStep(staff.bottom) * this.h;
+      const top = this.altitudeY(melody.heightForStep(staff.top));
+      const bottom = this.altitudeY(melody.heightForStep(staff.bottom));
       ctx.save(); ctx.fillStyle = "#d4e5db99"; ctx.textAlign = "left";
       const clefSize = Math.min(60, this.w * .12, Math.max(28, (bottom - top) * .95));
       const reference = staff.clef === "treble" ? 32 + staff.octave * 7 : 24;
       ctx.font = `${clefSize}px 'Cambria Math', 'Segoe UI Symbol', serif`;
-      ctx.fillText(staff.clef === "treble" ? "𝄞" : "𝄢", 14,
-        melody.heightForStep(reference) * this.h + clefSize * (staff.clef === "treble" ? .18 : .5));
+      ctx.fillText(staff.clef === "treble" ? "𝄞" : "𝄢", left + 14,
+        this.altitudeY(melody.heightForStep(reference)) + clefSize * (staff.clef === "treble" ? .18 : .5));
       ctx.font = "10px 'Segoe UI', sans-serif";
-      ctx.fillText(`${staff.clef === "treble" ? "Treble" : "Bass"}${staff.octave ? staff.octave === 1 ? " · 8va" : ` · ${staff.octave * 7 + 1}ma` : ""}`, 14, top - 10);
+      ctx.fillText(`${staff.clef === "treble" ? "Treble" : "Bass"}${staff.octave ? staff.octave === 1 ? " · 8va" : ` · ${staff.octave * 7 + 1}ma` : ""}`, left + 14, top - 10);
       ctx.restore();
     }
     ctx.strokeStyle = "#d6dabb30"; ctx.setLineDash([2, 7]); ctx.beginPath();
     let started = false;
     for (const note of visible) {
       const x = this.noteX(note, time);
-      const y = melody.height(note) * this.h;
+      const y = this.altitudeY(melody.height(note));
       if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
     }
     ctx.stroke(); ctx.setLineDash([]);
     for (const note of visible) {
       const x = this.noteX(note, time);
-      if (x > this.w + 30) continue;
+      if (x > right + 30) continue;
       const accent = note.kind === "accent";
       const result = session.resolved.get(note.id);
       const pulse = (!result || result.judgment === "miss") && Math.abs(note.time - this.encounterTime(time)) <= session.difficulty.good;
-      const heights = melody.heights(note).map(height => height * this.h);
+      const heights = melody.heights(note).map(height => this.altitudeY(height));
       if (heights.length > 1) {
         ctx.save(); ctx.strokeStyle = accent ? "#f6cd8577" : "#cbdcca77"; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(x + 11, Math.min(...heights)); ctx.lineTo(x + 11, Math.max(...heights)); ctx.stroke();
@@ -616,14 +637,14 @@ export class GameScene {
       }
       for (const pitch of notePitches(note)) {
         const projection = melody.forNote(note);
-        const y = projection.heightForStep(pitchStep(pitch)) * this.h;
+        const y = this.altitudeY(projection.heightForStep(pitchStep(pitch)));
         ctx.save();
         ctx.fillStyle = accent ? "#f6cd85" : "#e6eedc";
         ctx.strokeStyle = accent ? "#f6cd85" : "#cbdcca";
         ctx.lineWidth = 1.5;
         const writtenStep = pitchStep(pitch);
         for (const ledger of ledgerLines(writtenStep, staves)) {
-          const ledgerY = projection.heightForStep(ledger) * this.h;
+          const ledgerY = this.altitudeY(projection.heightForStep(ledger));
           ctx.beginPath(); ctx.moveTo(x - 13, ledgerY); ctx.lineTo(x + 13, ledgerY); ctx.stroke();
         }
         ctx.shadowColor = accent ? "#f4c477" : "#c7ebdd";
@@ -655,20 +676,20 @@ export class GameScene {
         ctx.restore();
       }
     }
-    const receiverY = this.flight.height * this.h;
+    const receiverY = this.altitudeY(this.flight.height);
     ctx.strokeStyle = "#f5dbab99"; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.ellipse(this.receiverX, receiverY, 16, this.h * session.difficulty.goodHeight, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(this.receiverX, receiverY, 16, this.pixelsPerAltitude * session.difficulty.goodHeight, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = "#f5dbab33";
-    ctx.beginPath(); ctx.ellipse(this.receiverX, receiverY, 10, this.h * session.difficulty.perfectHeight, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(this.receiverX, receiverY, 10, this.pixelsPerAltitude * session.difficulty.perfectHeight, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
     this.drawUpcomingNote(ctx, session, time);
   }
 
   private noteFlakePosition(flake: NoteFlake, scroll = this.scroll, age = flake.age): { x: number; y: number } {
     return {
-      x: flightLayout(this.w).cruise + flake.route * this.units - scroll +
+      x: this.cruiseX + flake.route * this.units - scroll +
         (flake.vx * age + flake.offsetX) * this.w + Math.sin(age * 4 + flake.angle) * age * 6,
-      y: (flake.height + flake.vy * age + flake.offsetY) * this.h + 180 * age * age,
+      y: this.altitudeY(flake.height) + (flake.vy * age + flake.offsetY) * this.h + 180 * age * age,
     };
   }
 

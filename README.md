@@ -108,7 +108,7 @@ multipliers are approximately 1.41x, 4x, 8x and 16x respectively.
 | Control | Action |
 | --- | --- |
 | Move the mouse | Steer the lead reindeer; right speeds up, left slows down |
-| Drag the lower-left steering pad | Steer with a thumb away from incoming notes |
+| Drag the left steering strip | Guide altitude directly and use deliberate sideways drags for speed |
 | W/S or Up/Down | Fly up/down; release to settle onto the nearest melody lane |
 | A/D or Left/Right | Slow down / speed up within the selected difficulty |
 | Space (ready screen) | Start the flight |
@@ -134,11 +134,13 @@ sky. Up/down sets altitude; moving forward/right of the cruise position increase
 tempo smoothly toward the selected maximum; moving backward/left slows it toward
 the selected minimum. Neutral steering returns to that mode’s cruise speed. The
 lead and halo stay visible at the left edge while Santa's sleigh trails off-screen.
-On touchscreens, drag up or down on the lower-left pad to change altitude and
-drag right or left from where you touched to change tempo. Lift your thumb to
-hold altitude and ease back to cruise. Moving the mouse out of the sky also
-returns to cruise. The game runs in landscape. Rotating to portrait pauses a
-flight until you turn back and resume. Keyboard
+On touchscreens, drag up or down in the left steering strip to move the lead
+the same distance on screen. Small sideways movements keep cruise speed. Drag
+farther right or left to speed up or slow down. Lift your thumb to hold altitude
+and ease back to cruise. Moving the mouse out of the sky also returns to cruise.
+The game runs in landscape. Use **Fullscreen** on song or tour setup or in **Pause**
+where your browser supports it. Touchscreen audio controls are under **Pause → Audio**.
+Rotating to portrait or leaving fullscreen during flight pauses the song. Keyboard
 flight gently settles onto the nearest pitch used by the carol when you release
 the vertical keys, then holds that lane. It does not follow upcoming notes for you.
 Switch between pointer and keyboard by moving the pointer or pressing a direction key.
